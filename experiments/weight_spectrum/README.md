@@ -81,6 +81,21 @@ Li, Chen & Fisher. Above p_c, `rho` decays exponentially; below, the tail is
 heavier (slope -1.6 at p = 0.05) and the sum of `rho` over ell <= N/2 is the
 purified fraction `1 - Delta/N` (0.55 at p = 0.05).
 
+**Correlation length (`lengths_rho.png`, `lengths_xi.png`, from `lengths.py`).**
+Lengths are averaged in pairs (ell, ell + 1) to remove the even/odd zigzag of
+the brickwork. At p_c, `ell^2 rho(ell)` is flat for 4 <= ell <= N/4 at
+N = 64, 128, 256 (beyond N/4 the ring bends it up). Above p_c, a fit of
+`log(ell^2 rho) = c - ell / xi` (weighted, from ell >= 4 while the signal is
+above 3 sigma, bootstrap errors over circuits) gives xi = 27.6 ± 1.7 (p = 0.18),
+12.2 ± 0.5 (0.20), 9.1 ± 0.5 (0.22), 5.1 ± 0.2 (0.25), 3.7 ± 0.2 (0.30) at N = 256; xi does
+not depend on N for p >= 0.20 (N = 64 at p = 0.18 has xi > N/2). The fit
+`xi ~ (p - p_c)^-nu` gives nu = 1.03 ± 0.04 (statistical only), below the
+nu = 1.31 of the collapse of Delta (#385): these points have xi <= 28, far
+from p_c, where corrections to scaling are large, and the result depends on
+the ansatz `ell^-2 exp(-ell / xi)`. Treat it as an estimate, not a measurement
+of nu. The link between `sum_{ell <= r} rho(ell)` and the capacity of a readout
+of range r is not tested here.
+
 Why: the Pauli expansion of `rho` holds every product of the local
 generators. In the area-law phase there are about N independent local
 generators, and a product of j distant ones has weight ~ j ξ: the weight is
@@ -93,6 +108,7 @@ one generator, not for the elements of the group.
     uv run python experiments/weight_spectrum/run.py --model haar --n 8
     uv run python experiments/weight_spectrum/run.py --intervals --model clifford --n 128
     uv run python experiments/weight_spectrum/figures.py
+    uv run python experiments/weight_spectrum/lengths.py
 
 The runs (`runs/`, 116 MB) are not in git; they are in the project files
 under `weight-spectrum-392/runs/`.
