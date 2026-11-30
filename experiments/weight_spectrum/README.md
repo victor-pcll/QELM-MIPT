@@ -96,6 +96,13 @@ the ansatz `ell^-2 exp(-ell / xi)`. Treat it as an estimate, not a measurement
 of nu. The link between `sum_{ell <= r} rho(ell)` and the capacity of a readout
 of range r is not tested here.
 
+**Heatmap (`lengths_heatmap.png`).** `rho(ell, p)` and `ell^2 rho(ell, p)` at
+N = 256, pair-averaged lengths, cells below two standard errors in grey. Below
+p_c the generators reach ell ~ N/2 (and `ell^2 rho` grows with ell); at p_c the
+column of `ell^2 rho` stays near 2 from ell ≈ 4 to N/4; above p_c the detected
+lengths stop at a few xi (the border of the grey region is at about 3 to 5 xi,
+since xi is a decay length, not a maximal length).
+
 Why: the Pauli expansion of `rho` holds every product of the local
 generators. In the area-law phase there are about N independent local
 generators, and a product of j distant ones has weight ~ j ξ: the weight is

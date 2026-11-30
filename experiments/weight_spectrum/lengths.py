@@ -11,7 +11,9 @@ zigzag without changing the decay.
 Writes ``figures/lengths_rho.png`` (what rho looks like in each phase, the
 ``ell^-2`` test at ``p_c``, the cumulative share) and
 ``figures/lengths_xi.png`` (``xi(p)`` from ``rho ~ ell^-2 exp(-ell / xi)``
-above ``p_c``, and the exponent ``nu``), with ``figures/lengths.json``.
+above ``p_c``, and the exponent ``nu``), ``figures/lengths_heatmap.png``
+(``rho(ell, p)`` and ``ell^2 rho(ell, p)`` at N = 256), with
+``figures/lengths.json``.
 
     uv run python experiments/weight_spectrum/lengths.py
 """
@@ -297,11 +299,82 @@ def xi_figure(data: dict[int, dict[float, np.ndarray]]) -> dict[str, Any]:
     return out
 
 
+def heatmap_figure(
+    data: dict[int, dict[float, np.ndarray]], xi: dict[str, Any]
+) -> dict[str, Any]:
+    """``lengths_heatmap.png``: ``rho(ell, p)`` and ``ell^2 rho(ell, p)``, N = 256."""
+    from matplotlib.colors import LogNorm, TwoSlopeNorm
+
+    n = max(data)
+    ps = np.array(sorted(data[n]))
+    rows, errs = [], []
+    for p in ps:
+        ell, rp = pairs(data[n][p])
+        r, e = mean_err(rp)
+        rows.append(r)
+        errs.append(e)
+    r = np.array(rows).T  # (lengths, p)
+    e = np.array(errs).T
+    noise = r <= 2 * e  # not distinguishable from 0
+    # cell edges: geometric midpoints in p and in ell
+    pe = np.sqrt(ps[1:] * ps[:-1])
+    pe = np.concatenate([[ps[0] ** 2 / pe[0]], pe, [ps[-1] ** 2 / pe[-1]]])
+    le = np.concatenate([[1.0], ell[:-1] + 1.0, [ell[-1] + 1.0]])
+    xi_n = xi.get(str(n), {})
+    xp = np.array([float(p) for p in xi_n])
+    xv = np.array([v["xi"] for v in xi_n.values()])
+    fig, axes = plt.subplots(1, 2, figsize=(14.5, 5.2))
+    panels = [
+        (np.ma.masked_where(noise, r), LogNorm(vmin=1e-5, vmax=0.5), "magma",
+         r"$\rho(\ell, p)$ (log scale)", r"(a) $\rho(\ell, p)$: generators of "
+         r"length $\ell$ per site"),
+        (np.ma.masked_where(noise, np.log10(np.where(noise, 1, r) * ell[:, None] ** 2)),
+         TwoSlopeNorm(vcenter=np.log10(2.0), vmin=-3, vmax=1.5), "RdBu_r",
+         r"$\log_{10}(\ell^2 \rho)$ (white: $\ell^2\rho \approx 2$, i.e. "
+         r"$\rho \approx 2/\ell^2$)",
+         r"(b) $\ell^2 \rho(\ell, p)$: constant in $\ell$ only at $p_c$"),
+    ]  # fmt: skip
+    for ax, (z, norm, cmap, clab, title) in zip(axes, panels, strict=True):
+        ax.set_facecolor("0.85")
+        im = ax.pcolormesh(pe, le, z, norm=norm, cmap=cmap, shading="flat",
+                           rasterized=True)  # fmt: skip
+        cb = fig.colorbar(im, ax=ax, pad=0.02)
+        cb.set_label(clab, fontsize=9)
+        ax.axvline(P_C, color="k" if cmap == "RdBu_r" else "w", lw=1.0, ls="--")
+        ax.plot(xp, xv, "o-", color="#2ca02c", mec="w", ms=5, lw=1.4,
+                label=r"$\xi(p)$ from the fit $\ell^{-2} e^{-\ell/\xi}$")  # fmt: skip
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xlim(pe[0], pe[-1])
+        ax.set_ylim(1, n / 2)
+        ax.xaxis.set_major_formatter(FormatStrFormatter("%g"))
+        ax.xaxis.set_minor_formatter(NullFormatter())
+        ax.set_xticks([0.02, 0.05, 0.1, 0.16, 0.3, 0.5, 0.9])
+        ax.yaxis.set_major_formatter(FormatStrFormatter("%g"))
+        ax.yaxis.set_minor_formatter(NullFormatter())
+        ax.set_yticks([1, 2, 5, 10, 20, 50, 100])
+        ax.set_xlabel(r"measurement rate $p$  (dashed: $p_c$ = 0.16)")
+        ax.set_ylabel(r"generator length $\ell$ (sites)")
+        ax.set_title(title, fontsize=11)
+        ax.legend(fontsize=9, loc="upper right", framealpha=0.85)
+        ax.tick_params(labelsize=9)
+    fig.text(0.5, -0.02, "grey: below 2 standard errors (no generator of that "
+             "length is detected)", ha="center", fontsize=9, color="0.3")  # fmt: skip
+    fig.suptitle(f"Clifford, N = {n}, no final readout, T = 4N: spatial phase "
+                 "diagram of the operator lengths", fontsize=12)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(OUT / "lengths_heatmap.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return {"N": n, "p": ps.tolist(), "ell": ell.tolist(),
+            "rho": np.where(noise, np.nan, r).tolist()}  # fmt: skip
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     data = load()
     summary = {"sizes": list(data), "p_c": P_C, "T": f"{RATIO}N",
                "rho": rho_figure(data), "xi": xi_figure(data)}  # fmt: skip
+    summary["heatmap"] = heatmap_figure(data, summary["xi"]["xi"])
     (OUT / "lengths.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps({"b_fits": summary["rho"]["b_fits"],
                       "nu_all": summary["xi"]["nu_all"],
