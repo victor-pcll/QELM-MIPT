@@ -273,7 +273,7 @@ def xi_figure(data: dict[int, dict[float, np.ndarray]]) -> dict[str, Any]:
     c.set_yscale("log")
     c.set_xlabel("$p - p_c$")
     c.set_ylabel(r"$\xi$ (sites)")
-    c.set_title(r"(c) $\xi \propto (p - p_c)^{-\nu}$ (only $\xi \leq 28$ reached)",
+    c.set_title(r"(c) $\xi \propto (p - p_c)^{-\nu}$ (only $\xi \leq 29$ reached)",
                 fontsize=11)  # fmt: skip
     c.xaxis.set_major_formatter(FormatStrFormatter("%g"))
     c.xaxis.set_minor_formatter(NullFormatter())
