@@ -34,7 +34,7 @@ from QELM.evaluation.finite_size_scaling import (  # noqa: E402
     crossing_errors,
     crossings,
 )
-from QELM.evaluation.weight_spectrum import pauli_counts  # noqa: E402
+from QELM.evaluation.weight_spectrum import length_density, pauli_counts  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 RUNS = HERE / "runs"
@@ -61,12 +61,17 @@ def p_color(p: float, pc: float) -> Any:
     return plt.get_cmap("Reds")(0.4 + 0.55 * min((p - pc) / (0.9 - pc), 1.0))
 
 
-def load(model: str) -> dict[int, dict[float, np.ndarray]]:
-    """``{N: {p: W}}`` with ``W`` of shape ``(samples, N + 1)`` at ``T = 4N``."""
+def load(model: str, key: str = "W") -> dict[int, dict[float, np.ndarray]]:
+    """``{N: {p: X}}``, ``X`` of shape ``(samples, N + 1)`` at ``T = 4N``.
+
+    ``key``: ``"W"`` for ``W_k`` (``runs/<model>_N*.json``), ``"K"`` for
+    ``k(ell)`` (``runs/intervals_<model>_N*.json``).
+    """
     out: dict[int, dict[float, np.ndarray]] = {}
-    for path in sorted(RUNS.glob(f"{model}_N*.json")):
+    pattern = f"{model}_N*.json" if key == "W" else f"intervals_{model}_N*.json"
+    for path in sorted(RUNS.glob(pattern)):
         d = json.loads(path.read_text())
-        rows = {row["p"]: np.array(row[f"W_T{RATIO}N"]) for row in d["per_p"]}
+        rows = {row["p"]: np.array(row[f"{key}_T{RATIO}N"]) for row in d["per_p"]}
         if rows:
             out[d["n"]] = rows
     return dict(sorted(out.items()))
@@ -345,6 +350,118 @@ def purification_figure(model: str, data: dict[int, dict[float, np.ndarray]]) ->
     return out
 
 
+def locality_figure(
+    model: str,
+    weights: dict[int, dict[float, np.ndarray]],
+    ranks: dict[int, dict[float, np.ndarray]],
+) -> dict:
+    """``locality_<model>.png``: Pauli weight against operator length."""
+    pc = P_C[model]
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(16.5, 4.6))
+    out: dict[str, Any] = {}
+    # (a) same N, same p: where the weight sits vs how long the generators are
+    common = sorted(set(weights) & set(ranks))
+    n = common[-1]
+    handles, labels = [], []
+    out["a_N"] = n
+    for p in (0.05, 0.16, 0.90):
+        q = nearest(weights[n], p)
+        col = p_color(q, pc)
+        w = weights[n][q].mean(axis=0)
+        pk = w[1:] / w[1:].sum()
+        rho = length_density(ranks[n][nearest(ranks[n], p)].mean(axis=0))[1:]
+        x = np.arange(1, n + 1) / n
+        h = n // 2  # ring: lengths beyond N / 2 mix with the complement
+        a.plot(x, pk, "--", color=col, lw=1.0)
+        a.plot(x[:h], rho[:h] / rho[:h].sum(), "o-", color=col, ms=3.2, lw=0.9)
+        out[f"a_p{q:g}"] = {"P_k": pk.tolist(), "rho_ell": rho.tolist()}
+        handles.append(Line2D([], [], color=col, marker="o", ms=3.2, lw=0.9))
+        labels.append(f"$p$ = {q:g}" + (r" ($p_c$)" if col == "k" else ""))
+    handles += [Line2D([], [], color="0.3", ls="--", lw=1.0),
+                Line2D([], [], color="0.3", marker="o", ms=3.2, lw=0.9)]  # fmt: skip
+    labels += [r"(a) Pauli weight: $P(k) = W_k / W$",
+               r"(a) generator length: $\rho(\ell) / \sum \rho$"]  # fmt: skip
+    a.set_yscale("log")
+    a.set_ylim(1e-4, 1.2)
+    a.set_xlabel(r"$k / N$ (dashed)  or  $\ell / N \leq 1/2$ (solid)")
+    a.set_ylabel("distribution")
+    a.set_title(f"(a) weight is extensive, length is not (N = {n})", fontsize=10.5)
+
+    # (b) rho(ell) at the largest N, several p
+    nb = max(ranks)
+    for p in P_SHOW:
+        q = nearest(ranks[nb], p)
+        rho = length_density(ranks[nb][q].mean(axis=0))[1 : nb // 2 + 1]
+        ell = np.arange(1, nb // 2 + 1)
+        m = rho > 1e-7
+        b.plot(ell[m], rho[m], "o-", color=p_color(q, pc), ms=2.4, lw=0.8)
+        out[f"b_p{q:g}"] = rho.tolist()
+    ell = np.arange(1, nb // 2 + 1)
+    b.plot(ell, 0.3 * ell**-2.0, ":", color="0.3", lw=1.2)
+    b.set_xscale("log")
+    b.set_yscale("log")
+    b.set_xlabel(r"generator length $\ell$")
+    b.set_ylabel(r"$\rho(\ell)$ per site")
+    b.set_title(f"(b) length density, N = {nb}", fontsize=10.5)
+
+    # (c) at p_c, every N, fit on 4 <= ell <= N / 4
+    cols = blues(len(ranks))
+    fits = {}
+    for col, (nn, rr) in zip(cols, ranks.items(), strict=True):
+        q = nearest(rr, pc)
+        ks = rr[q]
+        rho_s = length_density(ks)[:, 1 : nn // 2 + 1]
+        rho = rho_s.mean(axis=0)
+        err = rho_s.std(axis=0, ddof=1) / np.sqrt(len(ks))
+        ell = np.arange(1, nn // 2 + 1)
+        m = rho > 0
+        c.errorbar(ell[m], rho[m], yerr=err[m], fmt="o-", color=col, **STYLE)
+        sel = (ell >= 4) & (ell <= nn // 4) & (rho > 0)
+        if sel.sum() >= 4:
+            slope, icpt = np.polyfit(np.log(ell[sel]), np.log(rho[sel]), 1)
+            gen = np.random.default_rng(0)  # bootstrap over circuits
+            boot = []
+            for _ in range(200):
+                rb = rho_s[gen.integers(len(rho_s), size=len(rho_s))].mean(axis=0)
+                if np.all(rb[sel] > 0):
+                    boot.append(np.polyfit(np.log(ell[sel]), np.log(rb[sel]), 1)[0])
+            fits[str(nn)] = {"p": q, "exponent": float(-slope),
+                             "exponent_err": float(np.std(boot)),
+                             "range": [4, nn // 4]}  # fmt: skip
+    ell = np.arange(1, max(ranks) // 2 + 1)
+    c.plot(ell, 0.3 * ell**-2.0, ":", color="0.3", lw=1.2)
+    c.set_xscale("log")
+    c.set_yscale("log")
+    c.set_xlabel(r"generator length $\ell$")
+    c.set_ylabel(r"$\rho(\ell)$ at $p_c$")
+    big = fits.get(str(max(ranks)))
+    if big is None:  # too few lengths for a fit (Haar, N <= 10)
+        c.set_title(r"(c) $\rho(\ell)$ at $p_c$ (too short for a fit)", fontsize=10.5)
+    else:
+        c.set_title(rf"(c) at $p$ = {big['p']:g}: $\rho \sim \ell^{{-a}}$, "
+                    rf"$a$ = {big['exponent']:.2f} ± {big['exponent_err']:.2f}"
+                    f" (N = {max(ranks)}, $4 \\leq \\ell \\leq N/4$)",
+                    fontsize=10.5)  # fmt: skip
+    out["fits_at_pc"] = fits
+    handles += [Line2D([], [], color=p_color(nearest(ranks[nb], p), pc), marker="o",
+                       ms=2.4, lw=0.8) for p in P_SHOW]  # fmt: skip
+    labels += [f"(b) $p$ = {nearest(ranks[nb], p):g}" for p in P_SHOW]
+    handles += [Line2D([], [], color=col, marker="o", ms=3.2, lw=0.9) for col in cols]
+    labels += [f"(c) N = {nn}" for nn in ranks]
+    handles.append(Line2D([], [], color="0.3", ls=":", lw=1.2))
+    labels.append(r"$\ell^{-2}$ (Li, Chen & Fisher 2019)")
+    for ax in (a, b, c):
+        ax.tick_params(labelsize=9)
+    fig.legend(handles, labels, loc="center left", bbox_to_anchor=(1.0, 0.5),
+               frameon=False, fontsize=8.4, labelspacing=0.6)  # fmt: skip
+    fig.suptitle(f"{NAME[model]}: Pauli weight vs spatial length of the operators "
+                 "of the effect, no final readout, T = 4N", fontsize=12)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(OUT / f"locality_{model}.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     for model in ("clifford", "haar"):
@@ -359,6 +476,9 @@ def main() -> None:
             "fss": fss_figure(model, data),
             "purification_Delta_K": purification_figure(model, data),
         }
+        ranks = load(model, "K")
+        if ranks and set(ranks) & set(data):
+            summary["locality"] = locality_figure(model, data, ranks)
         (OUT / f"summary_{model}.json").write_text(json.dumps(summary, indent=1))
         print(f"{model}: sizes {list(data)}")
 

@@ -29,7 +29,9 @@ from pathlib import Path  # noqa: E402
 import numpy as np  # noqa: E402
 
 from QELM.evaluation.weight_spectrum import (  # noqa: E402
+    clifford_interval_sample,
     clifford_weight_sample,
+    haar_interval_sample,
     haar_weight_sample,
 )
 
@@ -40,22 +42,36 @@ SAMPLES = {
     "haar": {6: 1000, 8: 1000, 10: 300},
     "clifford": {8: 2000, 12: 2000, 16: 2000, 20: 2000, 24: 1000, 28: 200},
 }
+#: ``--intervals``: k(ell) instead of W_k (Clifford: no enumeration, large N).
+SAMPLES_INTERVALS = {
+    "haar": {6: 1000, 8: 1000, 10: 150},
+    "clifford": {16: 1000, 32: 1000, 64: 500, 128: 300, 256: 150},
+}
 MODEL_ID = {"haar": 0, "clifford": 1}
 
 
-def _chunk(args: tuple[str, int, float, tuple[int, ...], int, int, int]) -> np.ndarray:
-    """``(count, len(checkpoints), N + 1)``: ``W_k`` of a block of circuits."""
-    model, n, p, checkpoints, seed, first, count = args
-    out = np.zeros((count, len(checkpoints), n + 1))
+Job = tuple[str, int, float, tuple[int, ...], int, int, int, bool]
+
+
+def _chunk(args: Job) -> np.ndarray:
+    """``(count, len(checkpoints), width)``: one block of circuits.
+
+    ``width`` is ``N + 1`` (``W_k``, or ``k(ell)`` for Clifford intervals) or
+    ``2 (N + 1)`` (Haar intervals: ``W_k`` then ``k(ell)``).
+    """
+    model, n, p, checkpoints, seed, first, count, intervals = args
+    width = 2 * (n + 1) if intervals and model == "haar" else n + 1
+    out = np.zeros((count, len(checkpoints), width))
     for s in range(count):
         ss = np.random.SeedSequence(
             [seed, MODEL_ID[model], n, round(p * 10_000), first + s]
         )
         rng = np.random.default_rng(ss)
         if model == "haar":
-            out[s] = haar_weight_sample(n, p, checkpoints, rng)
+            sample = haar_interval_sample if intervals else haar_weight_sample
         else:
-            out[s] = clifford_weight_sample(n, p, checkpoints, rng)
+            sample = clifford_interval_sample if intervals else clifford_weight_sample
+        out[s] = sample(n, p, checkpoints, rng)
     return out
 
 
@@ -69,12 +85,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     parser.add_argument("--out", type=Path, default=HERE / "runs")
+    parser.add_argument(
+        "--intervals",
+        action="store_true",
+        help="store k(ell) of the intervals (and W_k for Haar)",
+    )
     args = parser.parse_args(argv)
 
-    samples = args.samples or SAMPLES[args.model][args.n]
+    table = SAMPLES_INTERVALS if args.intervals else SAMPLES
+    samples = args.samples or table[args.model][args.n]
     checkpoints = tuple(r * args.n for r in args.ratios)
     args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{args.model}_N{args.n}.json"
+    tag = "intervals_" if args.intervals else ""
+    path = args.out / f"{tag}{args.model}_N{args.n}.json"
     result: dict[str, object] = {
         "model": args.model,
         "n": args.n,
@@ -107,13 +130,20 @@ def main(argv: list[str] | None = None) -> None:
                     args.seed,
                     f,
                     min(chunk, samples - f),
+                    args.intervals,
                 )
                 for f in range(0, samples, chunk)
             ]
             data = np.concatenate(list(pool.map(_chunk, jobs)))
             row: dict[str, object] = {"p": p}
             for i, r in enumerate(args.ratios):
-                row[f"W_T{r}N"] = [[float(f"{v:.7g}") for v in s] for s in data[:, i]]
+                key = f"K_T{r}N" if args.intervals else f"W_T{r}N"
+                vals = data[:, i]
+                if args.intervals and args.model == "haar":
+                    row[f"W_T{r}N"] = [[float(f"{v:.7g}") for v in s]
+                                       for s in vals[:, : args.n + 1]]  # fmt: skip
+                    vals = vals[:, args.n + 1 :]
+                row[key] = [[float(f"{v:.7g}") for v in s] for s in vals]
             result["per_p"].append(row)  # type: ignore[attr-defined]
             result["per_p"].sort(key=lambda d: d["p"])  # type: ignore[attr-defined]
             path.write_text(json.dumps(result))

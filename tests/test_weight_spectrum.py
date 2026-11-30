@@ -127,3 +127,44 @@ def test_samples_reproducible() -> None:
 def test_mean_weight() -> None:
     w = np.array([1.0, 2.0, 0.0, 2.0])
     assert ws.mean_weight(w) == pytest.approx((2 + 6) / 4)
+
+
+def test_interval_ranks_product_and_bell_chain() -> None:
+    n = 6
+    # Product state: G = <Z_i>, k(ell) = ell, one generator of length 1 per site.
+    group = np.zeros((n, 2 * n), dtype=bool)
+    group[np.arange(n), n + np.arange(n)] = True
+    k = ws.interval_ranks(group, n)
+    np.testing.assert_allclose(k, np.arange(n + 1))
+    rho = ws.length_density(k)
+    np.testing.assert_allclose(rho, [0, 1, 0, 0, 0, 0, 0])
+    # Bell pairs (0,1), (2,3), (4,5): XX and ZZ of length 2 on half the bonds.
+    bell = np.zeros((n, 2 * n), dtype=bool)
+    for j, q in enumerate(range(0, n, 2)):
+        bell[2 * j, [q, q + 1]] = True
+        bell[2 * j + 1, [n + q, n + q + 1]] = True
+    rho_bell = ws.length_density(ws.interval_ranks(bell, n))
+    np.testing.assert_allclose(rho_bell[2], 1.0)  # 2 generators per 2 sites
+    np.testing.assert_allclose(np.delete(rho_bell, 2)[:-1], 0.0, atol=1e-12)
+
+
+def test_dense_interval_ranks_match_group() -> None:
+    n = 4
+    group = np.zeros((3, 2 * n), dtype=bool)
+    group[0, [n + 0, n + 1]] = True
+    group[1, [1, 2]] = True
+    group[2, [0, n + 0, 3, n + 3]] = True
+    dense = ws.dense_interval_ranks(nr.region_weights(_projector(group, n), n), n)
+    np.testing.assert_allclose(dense, ws.interval_ranks(group, n), atol=1e-9)
+
+
+def test_interval_samples_match_no_readout() -> None:
+    n = 8
+    k = ws.clifford_interval_sample(n, 0.2, [16], np.random.default_rng(4))[0]
+    ref = nr.clifford_sample(n, 0.2, [16], np.random.default_rng(4))[0]
+    assert n // 2 - k[n // 2] == pytest.approx(ref[1])  # S_2(N / 2)
+    assert 1 - k[1] == pytest.approx(ref[3])  # S_2 of one site
+    h = ws.haar_interval_sample(4, 0.3, [8], np.random.default_rng(6))[0]
+    w = ws.haar_weight_sample(4, 0.3, [8], np.random.default_rng(6))[0]
+    np.testing.assert_allclose(h[:5], w)
+    np.testing.assert_allclose(h[5 + 4], np.log2(w.sum()))  # k(N) = log2(1 + W)

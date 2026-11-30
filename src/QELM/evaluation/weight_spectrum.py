@@ -48,7 +48,14 @@ from QELM.evaluation.clifford_ridge import (
     draw_circuit,
 )
 from QELM.evaluation.haar_mipt import evolve_kraus
-from QELM.evaluation.no_readout import support_weights
+from QELM.evaluation.no_readout import (
+    _columns,
+    _insert,
+    interval,
+    mask_of,
+    region_weights,
+    support_weights,
+)
 from QELM.models.circuits.stabilizer import stabilizer_matrix
 
 #: Largest rank of the group enumerated in one block (``2^20`` elements).
@@ -205,3 +212,129 @@ def mean_weight(weights: np.ndarray) -> np.ndarray:
 def delta_from_weights(weights: np.ndarray, n: int) -> np.ndarray:
     """``Delta = N - log2(sum_k W_k)`` (``W_0 = 1`` included)."""
     return n - np.log2(np.asarray(weights).sum(axis=-1))
+
+
+# ---------------------------------------------------------------------------
+# Spatial counterpart: the weight on intervals and the operator lengths
+# ---------------------------------------------------------------------------
+#
+# The Pauli weight ``|a|`` ignores where the sites are. The spatial
+# information sits in the weight of the strings supported *inside* an
+# interval ``A`` of ``ell`` consecutive sites, ``1 + W_A = 2^{k_A}``, so
+# ``k_A = ell - S_2(A)`` (``no_readout``). For a Clifford effect, ``k_A`` is the
+# number of independent elements of ``G`` inside ``A``; in the clipped gauge
+# of Li, Chen & Fisher (PRB 2019) a generator of length ``ell'`` lies in
+# ``ell - ell' + 1`` of the intervals of length ``ell`` (when it fits), so
+# the mean number of generators of length ``ell`` per site is the second
+# difference ``rho(ell) = k(ell) - 2 k(ell - 1) + k(ell - 2)`` of the
+# translation-averaged ``k(ell)``. The same formula, with ``S_2``, defines a
+# length density for Haar.
+
+
+def interval_ranks(group: np.ndarray, n: int) -> np.ndarray:
+    """``k(ell)``: elements of ``G`` inside ``ell`` consecutive sites.
+
+    Args:
+        group: ``[x | z]`` generators, shape ``(r, 2 N)``, independent.
+        n: Number of sites (periodic chain).
+
+    Returns:
+        Array of length ``N + 1``: entry ``ell`` is ``log2`` of the number of
+        elements of ``G`` supported in an interval of length ``ell``,
+        averaged over the ``N`` starts (``k(0) = 0``, ``k(N) = r``).
+    """
+    r = group.shape[0]
+    cols = _columns(group, n)
+    out = np.zeros(n + 1)
+    out[n] = r
+    for u in range(n):  # the complement is [u, u + c); A has length n - c
+        pivots: dict[int, int] = {}
+        for c in range(1, n):
+            for v in cols[(u + c - 1) % n]:
+                _insert(pivots, v)
+            out[n - c] += r - len(pivots)
+    out[1:n] /= n
+    return out
+
+
+def dense_interval_ranks(region: np.ndarray, n: int) -> np.ndarray:
+    """``k(ell) = log2(1 + W_A)`` averaged over the intervals of length ``ell``.
+
+    Args:
+        region: Output of :func:`QELM.evaluation.no_readout.region_weights`.
+        n: Number of sites.
+    """
+    out = np.zeros(n + 1)
+    for ell in range(1, n + 1):
+        out[ell] = np.mean(
+            [np.log2(region[mask_of(interval(s, ell, n), n)]) for s in range(n)]
+        )
+    return out
+
+
+def length_density(k: np.ndarray) -> np.ndarray:
+    """``rho(ell) = k(ell) - 2 k(ell - 1) + k(ell - 2)``, ``ell = 1..N``.
+
+    ``k(-1) = k(0) = 0``. Last axis is ``ell = 0..N``; the result has the
+    same shape with ``rho(0) = 0``.
+    """
+    k = np.asarray(k, dtype=float)
+    pad = np.concatenate([np.zeros(k.shape[:-1] + (1,)), k], axis=-1)
+    out = np.zeros_like(k)
+    out[..., 1:] = pad[..., 2:] - 2 * pad[..., 1:-1] + pad[..., :-2]
+    return out
+
+
+def clifford_interval_sample(
+    n: int, p: float, checkpoints: Sequence[int], rng: np.random.Generator
+) -> np.ndarray:
+    """One Clifford circuit: ``k(ell)`` at each checkpoint (no enumeration).
+
+    Same circuit and random stream as :func:`clifford_weight_sample`.
+
+    Returns:
+        Array ``(len(checkpoints), N + 1)``.
+    """
+    cps = list(checkpoints)
+    if any(c % 2 for c in cps):
+        raise ValueError(f"Checkpoints must be even (bond parity), got {cps}.")
+    t_max = cps[-1]
+    gates = draw_circuit(n, t_max, rng)
+    measured = rng.random((t_max, n)) < p
+    sim = stim.TableauSimulator(seed=int(rng.integers(2**31)))
+    prep = "\n".join(f"H {n + i}\nCX {n + i} {i}" for i in range(n))
+    sim.do_circuit(stim.Circuit(prep))
+    out = np.zeros((len(cps), n + 1))
+    t0 = 0
+    for i, t1 in enumerate(cps):
+        seg = CliffordQELM(gates=gates[t0:t1], measured=measured[t0:t1])
+        sim.do_circuit(stim.Circuit(body_program(seg, final=False)))
+        out[i] = interval_ranks(_reference_group(stabilizer_matrix(sim), n), n)
+        t0 = t1
+    return out
+
+
+def haar_interval_sample(
+    n: int,
+    p: float,
+    checkpoints: Sequence[int],
+    rng: np.random.Generator,
+    dtype: type = np.complex128,
+) -> np.ndarray:
+    """One Haar circuit and record: ``W_k`` and ``k(ell)`` at each checkpoint.
+
+    Same random stream as :func:`haar_weight_sample`.
+
+    Returns:
+        Array ``(len(checkpoints), 2 (N + 1))``: ``W_k`` then ``k(ell)``.
+    """
+    if n < 4 or n % 2:
+        raise ValueError(f"n must be even and >= 4, got {n}.")
+    out = np.zeros((len(checkpoints), 2 * (n + 1)))
+    for i, k, _ in evolve_kraus(n, p, checkpoints, rng, dtype):
+        m = k[np.flatnonzero(np.any(k != 0, axis=1))]
+        e = m.conj().T @ m
+        e /= np.trace(e).real
+        out[i, : n + 1] = weight_spectrum(e, n)
+        out[i, n + 1 :] = dense_interval_ranks(region_weights(e, n), n)
+    return out
