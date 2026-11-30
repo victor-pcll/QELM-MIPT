@@ -299,74 +299,125 @@ def xi_figure(data: dict[int, dict[float, np.ndarray]]) -> dict[str, Any]:
     return out
 
 
+def log_bins(n_half: int, per_decade: int = 20) -> list[np.ndarray]:
+    """Lengths ``1..n_half`` grouped in classes of geometric width.
+
+    Every class holds an even number of consecutive lengths (as many even as
+    odd ones), so the even/odd zigzag of the brickwork averages out; the last
+    class takes what is left.
+    """
+    targets = np.logspace(0, np.log10(n_half + 1), int(per_decade * np.log10(n_half)))
+    out, start = [], 1
+    for t in targets[1:]:
+        width = max(2, int(round(t)) - start)
+        width += width % 2
+        if start + width > n_half + 1:
+            break
+        if int(round(t)) >= start + 2 or width == 2:
+            if start + width <= n_half + 1 and t >= start + 1:
+                out.append(np.arange(start, start + width))
+                start += width
+    if start <= n_half:
+        out.append(np.arange(start, n_half + 1))
+    return out
+
+
+def binned(rho: np.ndarray, bins: list[np.ndarray]) -> np.ndarray:
+    """Mean of ``rho`` (per circuit, lengths ``1..``) over each class."""
+    return np.stack([rho[:, b - 1].mean(axis=1) for b in bins], axis=1)
+
+
 def heatmap_figure(
     data: dict[int, dict[float, np.ndarray]], xi: dict[str, Any]
 ) -> dict[str, Any]:
-    """``lengths_heatmap.png``: ``rho(ell, p)`` and ``ell^2 rho(ell, p)``, N = 256."""
+    """``lengths_heatmap.png``: ``rho(ell, p)`` and ``ell^2 rho(ell, p)``, N = 256.
+
+    Lengths in classes of geometric width (:func:`log_bins`), every ``p`` of
+    the run as a column; cells whose mean is below three standard errors are
+    grey. ``xi(p)`` is fitted at every ``p > p_c`` where the fit holds.
+    """
     from matplotlib.colors import LogNorm, TwoSlopeNorm
 
     n = max(data)
     ps = np.array(sorted(data[n]))
+    bins = log_bins(n // 2)
+    lo = np.array([b[0] for b in bins], dtype=float)
+    hi = np.array([b[-1] for b in bins], dtype=float)
+    centre = np.sqrt(lo * hi)
     rows, errs = [], []
     for p in ps:
-        ell, rp = pairs(data[n][p])
-        r, e = mean_err(rp)
+        r, e = mean_err(binned(data[n][p], bins))
         rows.append(r)
         errs.append(e)
-    r = np.array(rows).T  # (lengths, p)
+    r = np.array(rows).T  # (classes, p)
     e = np.array(errs).T
-    noise = r <= 2 * e  # not distinguishable from 0
-    # cell edges: geometric midpoints in p and in ell
+    noise = r <= 3 * e  # 3 sigma: few false cells among ~1000
     pe = np.sqrt(ps[1:] * ps[:-1])
     pe = np.concatenate([[ps[0] ** 2 / pe[0]], pe, [ps[-1] ** 2 / pe[-1]]])
-    le = np.concatenate([[1.0], ell[:-1] + 1.0, [ell[-1] + 1.0]])
-    xi_n = xi.get(str(n), {})
-    xp = np.array([float(p) for p in xi_n])
-    xv = np.array([v["xi"] for v in xi_n.values()])
-    fig, axes = plt.subplots(1, 2, figsize=(14.5, 5.2))
+    le = np.concatenate([lo - 0.5, [hi[-1] + 0.5]])
+    # xi at every p above p_c where the fit holds and xi < N / 8
+    xis = {}
+    for p in ps[ps > P_C + 0.005]:
+        fit = xi_with_error(data[n][p])
+        if fit is not None and fit["xi"] < n / 8:
+            xis[float(p)] = fit
+    xp = np.array(list(xis))
+    xv = np.array([v["xi"] for v in xis.values()])
+    xe = np.array([v["xi_err"] for v in xis.values()])
+    z2 = np.log10(np.where(noise, 1.0, np.abs(r)) * centre[:, None] ** 2)
+    fig, axes = plt.subplots(1, 2, figsize=(15, 5.6))
     panels = [
         (np.ma.masked_where(noise, r), LogNorm(vmin=1e-5, vmax=0.5), "magma",
-         r"$\rho(\ell, p)$ (log scale)", r"(a) $\rho(\ell, p)$: generators of "
-         r"length $\ell$ per site"),
-        (np.ma.masked_where(noise, np.log10(np.where(noise, 1, r) * ell[:, None] ** 2)),
-         TwoSlopeNorm(vcenter=np.log10(2.0), vmin=-3, vmax=1.5), "RdBu_r",
-         r"$\log_{10}(\ell^2 \rho)$ (white: $\ell^2\rho \approx 2$, i.e. "
-         r"$\rho \approx 2/\ell^2$)",
+         r"$\rho(\ell, p)$, generators of length $\ell$ per site (log scale)",
+         r"(a) $\rho(\ell, p)$"),
+        (np.ma.masked_where(noise, z2),
+         TwoSlopeNorm(vcenter=np.log10(2.0), vmin=-2.5, vmax=1.2), "RdBu_r",
+         r"$\log_{10}(\ell^2 \rho)$; white: $\rho = 2/\ell^2$",
          r"(b) $\ell^2 \rho(\ell, p)$: constant in $\ell$ only at $p_c$"),
     ]  # fmt: skip
-    for ax, (z, norm, cmap, clab, title) in zip(axes, panels, strict=True):
-        ax.set_facecolor("0.85")
+    for k, (ax, (z, norm, cmap, clab, title)) in enumerate(
+        zip(axes, panels, strict=True)
+    ):
+        ax.set_facecolor("0.82")
         im = ax.pcolormesh(pe, le, z, norm=norm, cmap=cmap, shading="flat",
-                           rasterized=True)  # fmt: skip
-        cb = fig.colorbar(im, ax=ax, pad=0.02)
-        cb.set_label(clab, fontsize=9)
-        ax.axvline(P_C, color="k" if cmap == "RdBu_r" else "w", lw=1.0, ls="--")
-        ax.plot(xp, xv, "o-", color="#2ca02c", mec="w", ms=5, lw=1.4,
-                label=r"$\xi(p)$ from the fit $\ell^{-2} e^{-\ell/\xi}$")  # fmt: skip
+                           edgecolors="none", rasterized=True)  # fmt: skip
+        cb = fig.colorbar(im, ax=ax, pad=0.015)
+        cb.set_label(clab, fontsize=9.5)
+        cb.ax.tick_params(labelsize=8.5)
+        line = "w" if k == 0 else "k"
+        ax.axvline(P_C, color=line, lw=1.0, ls="--")
+        ax.text(P_C * 1.02, 1.08, "$p_c$", color=line, fontsize=10)
+        ax.errorbar(xp, xv, yerr=xe, fmt="o-", color="#2ca02c", mec="w", mew=0.6,
+                    ms=4, lw=1.3, elinewidth=0.8, capsize=0,
+                    label=r"$\xi(p)$, fit of $\ell^{-2} e^{-\ell/\xi}$")  # fmt: skip
+        ax.plot(xp, 4 * xv, ":", color="#2ca02c", lw=1.3, label=r"$4\,\xi(p)$")
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xlim(pe[0], pe[-1])
         ax.set_ylim(1, n / 2)
-        ax.xaxis.set_major_formatter(FormatStrFormatter("%g"))
-        ax.xaxis.set_minor_formatter(NullFormatter())
-        ax.set_xticks([0.02, 0.05, 0.1, 0.16, 0.3, 0.5, 0.9])
-        ax.yaxis.set_major_formatter(FormatStrFormatter("%g"))
-        ax.yaxis.set_minor_formatter(NullFormatter())
+        for axis in (ax.xaxis, ax.yaxis):
+            axis.set_major_formatter(FormatStrFormatter("%g"))
+            axis.set_minor_formatter(NullFormatter())
+        ax.set_xticks([0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.9])
         ax.set_yticks([1, 2, 5, 10, 20, 50, 100])
-        ax.set_xlabel(r"measurement rate $p$  (dashed: $p_c$ = 0.16)")
+        ax.set_xlabel("measurement rate $p$")
         ax.set_ylabel(r"generator length $\ell$ (sites)")
-        ax.set_title(title, fontsize=11)
-        ax.legend(fontsize=9, loc="upper right", framealpha=0.85)
-        ax.tick_params(labelsize=9)
-    fig.text(0.5, -0.02, "grey: below 2 standard errors (no generator of that "
-             "length is detected)", ha="center", fontsize=9, color="0.3")  # fmt: skip
+        ax.set_title(title, fontsize=11.5)
+        ax.legend(fontsize=9, loc="upper right", framealpha=0.9)
+        ax.tick_params(labelsize=9.5)
+    fig.text(0.5, -0.015, f"{len(ps)} values of p, lengths in {len(bins)} "
+             "classes of geometric width; grey: below 3 standard errors "
+             "(no generator of that length detected)", ha="center", fontsize=9,
+             color="0.3")  # fmt: skip
     fig.suptitle(f"Clifford, N = {n}, no final readout, T = 4N: spatial phase "
-                 "diagram of the operator lengths", fontsize=12)  # fmt: skip
+                 "diagram of the operator lengths", fontsize=12.5)  # fmt: skip
     fig.tight_layout()
-    fig.savefig(OUT / "lengths_heatmap.png", dpi=200, bbox_inches="tight")
+    fig.savefig(OUT / "lengths_heatmap.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
-    return {"N": n, "p": ps.tolist(), "ell": ell.tolist(),
-            "rho": np.where(noise, np.nan, r).tolist()}  # fmt: skip
+    return {"N": n, "p": ps.tolist(), "ell_lo": lo.tolist(), "ell_hi": hi.tolist(),
+            "rho": np.where(noise, np.nan, r).tolist(),
+            "rho_err": e.tolist(),
+            "xi": {f"{p:g}": v for p, v in xis.items()}}  # fmt: skip
 
 
 def main() -> None:

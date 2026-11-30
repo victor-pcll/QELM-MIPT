@@ -36,7 +36,7 @@ the group of the effect (`weight_spectrum.group_weight_spectrum`, N <= 30).
 | --- | --- | --- |
 | Clifford, `W_k` | 8, 12, 16, 20, 24 | 2000 (1000 at N = 24) |
 | Haar, `W_k` | 6, 8, 10 | 1000, 1000, 300 |
-| Clifford, `k(ell)` | 16, 24, 32, 64, 128, 256 | 1000, 1000, 1000, 500, 300, 150 |
+| Clifford, `k(ell)` | 16, 24, 32, 64, 128, 256 | 1000, 1000, 1000, 500, 300, 150 (300 for the 23 extra p of N = 256) |
 | Haar, `k(ell)` | 6, 8 | 1000 |
 
 p in {0.02, 0.05, 0.08, 0.10, 0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.22,
@@ -97,7 +97,10 @@ of nu. The link between `sum_{ell <= r} rho(ell)` and the capacity of a readout
 of range r is not tested here.
 
 **Heatmap (`lengths_heatmap.png`).** `rho(ell, p)` and `ell^2 rho(ell, p)` at
-N = 256, pair-averaged lengths, cells below two standard errors in grey. Below
+N = 256, 42 values of p (300 circuits for the 23 added ones, 150 for the
+others), lengths in 25 classes of geometric width holding as many even as odd
+lengths, cells below three standard errors in grey, xi fitted at every p
+where xi < N/8. Below
 p_c the generators reach ell ~ N/2 (and `ell^2 rho` grows with ell); at p_c the
 column of `ell^2 rho` stays near 2 from ell ≈ 4 to N/4; above p_c the detected
 lengths stop at a few xi (the border of the grey region is at about 3 to 5 xi,
