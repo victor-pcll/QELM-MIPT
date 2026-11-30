@@ -437,3 +437,41 @@ the gain of all pairs (more at large `p`).
 
 (`N = 4` Haar with 128 circuits; depth test with `--depth T --n 12
 --circuits 1000`.) `figures/summary_targets.json` holds every curve.
+
+# Minimal readout order to learn an injected qubit (issue #398)
+
+Question: without final readout, is there a learnability transition visible
+to a QELM of fixed order `k`? Protocol (QELM analogue of the Gullans–Huse
+local probe), on the periodic Clifford brickwork:
+- `t0 = 2N` monitored layers reach the steady state;
+- a fresh input qubit then replaces site 0;
+- the record is the mid-circuit bits of `T = 3N` layers.
+
+The target is a Pauli of the injected qubit. `k*` is the fewest record bits
+whose parity reveals one of them, computed exactly. French legends:
+[`legendes_injection.md`](legendes_injection.md).
+
+| | |
+| --- | --- |
+| Library | `QELM.evaluation.injected_qubit` (`injection_maps`, `min_order`): the DP of #386 extended to the injection (walk down to `t0`, keep the strings with `Q` on the injected site, drop that component, walk down to `t = 0` where the old-qubit string must be `I`) |
+| Scripts | `injection.py`, `plot_injection.py` |
+| Runs | 2000 circuits at `N = 6, 8`, 600 at `N = 10`, 160 at `N = 12` (`N = 12`: 90 min on 4 cores) |
+
+![orders](figures/injection_orders.png)
+![kstar](figures/injection_kstar.png)
+
+**Result: no transition at fixed order.** For every `k ≤ 6`, `P(k* ≤ k)` is
+independent of `N` and smooth in `p`. Only the full record (`k = ∞`) grows
+with `N` above `p ≈ 0.13`. In the area-law phase, the information learned
+late requires a parity over a number of bits that grows with `N`: at
+`p = 0.25` the cumulative curve keeps rising up to `k ≈ 20`, and `⟨k*⟩` of
+the learnable cases grows from 3.8 to 6.9 between `N = 6` and 12 at `p = 0.3`.
+A fixed-order QELM reads only the part learned right after the injection,
+which is `N`-independent. The order needed to see the transition must
+therefore grow with the system size.
+
+Tests (`tests/test_injected_qubit.py`):
+- `min_order` matches brute-force enumeration of the alive sets;
+- `k* < ∞`, `≤ 1` and `≤ 2` match GF(2) membership and alive pairs;
+- a circuit without measurement learns nothing;
+- `injection.py` is reproducible.
