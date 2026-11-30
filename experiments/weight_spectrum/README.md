@@ -36,7 +36,7 @@ the group of the effect (`weight_spectrum.group_weight_spectrum`, N <= 30).
 | --- | --- | --- |
 | Clifford, `W_k` | 8, 12, 16, 20, 24 | 2000 (1000 at N = 24) |
 | Haar, `W_k` | 6, 8, 10 | 1000, 1000, 300 |
-| Clifford, `k(ell)` | 16, 24, 32, 64, 128, 256 | 1000, 1000, 1000, 500, 300, 300 (N = 256: 95 values of p) |
+| Clifford, `k(ell)` | 16, 24, 32, 64, 128, 256 | 1000, 1000, 1000, 500, 300, 300 (N = 256: 107 values of p, 0 to 1) |
 | Haar, `k(ell)` | 6, 8 | 1000 |
 
 p in {0.02, 0.05, 0.08, 0.10, 0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.22,
@@ -97,11 +97,24 @@ of nu. The link between `sum_{ell <= r} rho(ell)` and the capacity of a readout
 of range r is not tested here.
 
 **Heatmap (`lengths_heatmap.png`).** `rho(ell, p)` at N = 256, linear p axis,
-log ell axis, 95 values of p (step 0.01 from 0.02 to 0.90, plus 0.005 steps
+log ell axis, 107 values of p (step 0.01 from 0 to 1, plus 0.005 steps
 near p_c), 300 circuits for every p, lengths in 25 classes of geometric width holding as many even as odd
 lengths, cells below three standard errors in grey. Below p_c the generators
 reach ell ~ N/2; above p_c the detected lengths shrink to a few sites (at
-p = 0.9, ell <= 4).
+p = 0.9, ell <= 4). At p = 0 the references stay maximally mixed and
+`rho = 0` (grey column); at p = 1 only ell <= 2 survives.
+
+**xi(p) (`lengths_xi_curve.png`).** How xi is computed: (1) `k(ell)` from the
+GF(2) ranks of the effect restricted to each interval, averaged over the N
+starts; (2) `rho(ell)` by the second difference, per circuit; (3) mean over
+circuits and over the pair (ell, ell + 1); (4) weighted fit of
+`ln(ell^2 rho) = c - ell / xi` from ell = 5 while the points stay above
+3 sigma (at least 3 points); (5) error by bootstrap over circuits. Panel (a)
+shows the fit at p = 0.18, 0.22, 0.30. Panel (b): xi is defined only above
+p_c (below, `rho` has no cutoff and xi >= N/2); the three sizes overlap. Past
+p ≈ 0.47 the tail from ell = 5 has fewer than 3 points, so the fit starts at
+ell = 3 (open squares); past p ≈ 0.63 xi is below one site and nothing is left
+to fit.
 
 Why: the Pauli expansion of `rho` holds every product of the local
 generators. In the area-law phase there are about N independent local

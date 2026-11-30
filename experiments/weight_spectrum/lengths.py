@@ -77,9 +77,11 @@ def mean_err(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return x.mean(axis=0), x.std(axis=0, ddof=1) / np.sqrt(len(x))
 
 
-def xi_window(ell: np.ndarray, r: np.ndarray, e: np.ndarray) -> np.ndarray:
-    """Indices of the fit: from ``ell >= 4`` while the signal is above 3 sigma."""
-    ok = (r > 3 * e) & (ell >= 4)
+def xi_window(
+    ell: np.ndarray, r: np.ndarray, e: np.ndarray, ell_min: float = 4
+) -> np.ndarray:
+    """Indices of the fit: from ``ell >= ell_min`` while the signal is above 3 sigma."""
+    ok = (r > 3 * e) & (ell >= ell_min)
     idx = np.flatnonzero(ok)
     if len(idx) < 3:
         return idx[:0]
@@ -96,11 +98,14 @@ def fit_xi(ell: np.ndarray, r: np.ndarray, e: np.ndarray, sel: np.ndarray) -> tu
     return -1.0 / slope, c
 
 
-def xi_with_error(rho: np.ndarray) -> dict[str, Any] | None:
-    """``xi`` on the pair-averaged mean, error from a bootstrap over circuits."""
+def xi_with_error(rho: np.ndarray, ell_min: float = 4) -> dict[str, Any] | None:
+    """``xi`` on the pair-averaged mean, error from a bootstrap over circuits.
+
+    The fit needs at least three classes above 3 sigma from ``ell_min`` on.
+    """
     ell, rp = pairs(rho)
     r, e = mean_err(rp)
-    sel = xi_window(ell, r, e)
+    sel = xi_window(ell, r, e, ell_min)
     if len(sel) < 3:
         return None
     xi, c = fit_xi(ell, r, e, sel)
@@ -355,6 +360,7 @@ def heatmap_figure(
     mid = 0.5 * (ps[1:] + ps[:-1])
     pe = np.concatenate([[ps[0] - (mid[0] - ps[0])], mid,
                          [ps[-1] + (ps[-1] - mid[-1])]])  # fmt: skip
+    pe = np.clip(pe, 0.0, 1.0)  # p = 0 and p = 1 are the ends of the axis
     le = np.concatenate([lo - 0.5, [hi[-1] + 0.5]])
     fig, ax = plt.subplots(figsize=(9.5, 5.8))
     ax.set_facecolor("0.82")
@@ -373,7 +379,8 @@ def heatmap_figure(
     ax.yaxis.set_major_formatter(FormatStrFormatter("%g"))
     ax.yaxis.set_minor_formatter(NullFormatter())
     ax.set_yticks([1, 2, 5, 10, 20, 50, 100])
-    ax.set_xticks([0.02, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
+    ax.set_xticks(np.linspace(0, 1, 11))
+    ax.xaxis.set_major_formatter(FormatStrFormatter("%g"))
     ax.set_xlabel("measurement rate $p$", fontsize=11)
     ax.set_ylabel(r"generator length $\ell$ (sites)", fontsize=11)
     ax.tick_params(labelsize=10)
@@ -391,12 +398,107 @@ def heatmap_figure(
             "rho_err": e.tolist()}  # fmt: skip
 
 
+def xi_curve_figure(data: dict[int, dict[float, np.ndarray]]) -> dict[str, Any]:
+    """``lengths_xi_curve.png``: how ``xi`` is computed, and ``xi(p)`` on [0, 1].
+
+    Main fit: classes from ``ell = 5`` on (``ell_min = 4``), at least three
+    above 3 sigma. Short fit, where the tail is too short for the main one:
+    classes from ``ell = 3`` on (``ell_min = 3``).
+    """
+    n = max(data)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(14.5, 5.2),
+                               gridspec_kw={"width_ratios": [1, 1.25]})  # fmt: skip
+    # (a) the method, three p
+    for p, col in XI_SHOW.items():
+        ell, rp = pairs(data[n][p])
+        r, e = mean_err(rp * ell[None, :] ** 2)
+        m = r > 2 * e
+        fit = xi_with_error(data[n][p])
+        assert fit is not None
+        lab = rf"p = {p:g}:  $\xi$ = {fit['xi']:.1f} ± {fit['xi_err']:.1f}"
+        a.errorbar(ell[m], r[m], yerr=e[m], fmt="o", color=col, **STYLE, label=lab)
+        x = np.linspace(*fit["window"], 50)
+        a.plot(x, np.exp(fit["c"] - x / fit["xi"]), "-", color=col, lw=1.4)
+    a.set_yscale("log")
+    a.set_xlim(0, 70)
+    a.set_xlabel(r"generator length $\ell$")
+    a.set_ylabel(r"$\ell^2\,\rho(\ell)$")
+    a.set_title(r"(a) how: $\ln(\ell^2\rho)$ is a line of slope $-1/\xi$",
+                fontsize=11)  # fmt: skip
+    a.legend(fontsize=9, frameon=False, loc="upper right",
+             title=f"N = {n}; lines: weighted fit", title_fontsize=8.5)  # fmt: skip
+
+    # (b) xi(p) for three sizes, main fit; short fit at N = 256
+    out: dict[str, Any] = {"main": {}, "short": {}}
+    sizes = [s for s in (64, 128, 256) if s in data]
+    for col, s in zip(blues(len(sizes)), sizes, strict=True):
+        rows = []
+        for p in sorted(data[s]):
+            if p <= P_C:
+                continue
+            fit = xi_with_error(data[s][p])
+            if fit is not None and fit["xi"] < s / 2:
+                rows.append((p, fit["xi"], fit["xi_err"]))
+                out["main"].setdefault(str(s), {})[f"{p:g}"] = fit
+        ps, xs, es = (np.array(v) for v in zip(*rows, strict=True))
+        b.errorbar(ps, xs, yerr=es, fmt="o-", color=col, ms=3.5 if s == n else 4,
+                   lw=1.0, elinewidth=0.8, capsize=0,
+                   label=f"N = {s}, fit from $\\ell$ = 5")  # fmt: skip
+    rows = []
+    main_ps = {float(p) for p in out["main"][str(n)]}
+    for p in sorted(data[n]):
+        if p <= 0.3 or p in main_ps:  # short fit only where the main one fails
+            continue
+        fit = xi_with_error(data[n][p], ell_min=3)
+        if fit is not None:
+            rows.append((p, fit["xi"], fit["xi_err"]))
+            out["short"][f"{p:g}"] = fit
+    if rows:
+        ps, xs, es = (np.array(v) for v in zip(*rows, strict=True))
+        b.errorbar(ps, xs, yerr=es, fmt="s", color="#08306b", mfc="white", ms=3.5,
+                   elinewidth=0.8, capsize=0, lw=0,
+                   label=f"N = {n}, short tail: fit from $\\ell$ = 3")  # fmt: skip
+    b.axvspan(0, P_C, color="0.9", lw=0)
+    b.text(P_C / 2, 0.75, "no cutoff\n" r"($\xi \geq N/2$)", ha="center",
+           fontsize=9.5, color="0.3", transform=b.get_xaxis_transform())  # fmt: skip
+    b.axvline(P_C, color="0.35", lw=0.8, ls="--")
+    b.text(P_C + 0.01, 0.03, f"$p_c$ = {P_C}", fontsize=9.5, color="0.3",
+           transform=b.get_xaxis_transform())  # fmt: skip
+    if rows:
+        b.text(0.82, 0.62, "beyond: $\\xi$ < 1 site,\nno tail left to fit",
+               ha="center", fontsize=9.5, color="0.3")  # fmt: skip
+    b.axhline(1, color="0.5", lw=0.8, ls=":")
+    b.text(0.985, 1.08, "1 site", ha="right", fontsize=8.5, color="0.4",
+           transform=b.get_yaxis_transform())  # fmt: skip
+    b.set_xlim(0, 1)
+    b.set_yscale("log")
+    b.yaxis.set_major_formatter(FormatStrFormatter("%g"))
+    b.yaxis.set_minor_formatter(NullFormatter())
+    b.set_yticks([0.5, 1, 2, 5, 10, 20, 50, 100])
+    b.set_xticks(np.linspace(0, 1, 11))
+    b.set_xlabel("measurement rate $p$")
+    b.set_ylabel(r"$\xi(p)$ (sites)")
+    b.set_title(r"(b) $\xi(p)$: only above $p_c$, while the tail has 3 points",
+                fontsize=11)  # fmt: skip
+    b.legend(fontsize=9, frameon=False, loc="upper right")
+    for ax in (a, b):
+        ax.tick_params(labelsize=9)
+    fig.suptitle(r"Clifford, no final readout, T = 4N: correlation length from "
+                 r"$\rho(\ell) \approx C\,\ell^{-2} e^{-\ell/\xi}$",
+                 fontsize=12)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(OUT / "lengths_xi_curve.png", dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     data = load()
     summary = {"sizes": list(data), "p_c": P_C, "T": f"{RATIO}N",
                "rho": rho_figure(data), "xi": xi_figure(data)}  # fmt: skip
     summary["heatmap"] = heatmap_figure(data, summary["xi"]["xi"])
+    summary["xi_curve"] = xi_curve_figure(data)
     (OUT / "lengths.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps({"b_fits": summary["rho"]["b_fits"],
                       "nu_all": summary["xi"]["nu_all"],
