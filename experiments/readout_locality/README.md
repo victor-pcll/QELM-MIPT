@@ -269,3 +269,96 @@ does not count.
     OMP_NUM_THREADS=1 uv run python experiments/readout_locality/plot_order2.py
 
 `figures/summary_order2.json` holds every curve drawn.
+
+---
+
+# Order 2 resolved in the distance of the pairs (issue #396)
+
+Question: keep `k ≤ 2`, but sort the pairs `s_b s_c` by the spatial
+distance `ℓ` of their sites (the scalable on-chip readout, `O(N r_cut)`
+features). (A) Does the information of the pairs at distance `ℓ`, `C(ℓ, p)`,
+decay as `exp(−ℓ/ξ(p))` above `p_c` with `ξ` diverging at `p_c`, and as a
+power law at `p_c`? (B) Does `R²(r_cut)` saturate at `r_cut ≈ 1–2` in the
+area-law phase and keep rising to `N/2` in the volume-law phase? French
+legends: [`legendes_distance.md`](legendes_distance.md).
+
+## What is computed
+
+| | |
+| --- | --- |
+| Library | `QELM.evaluation.pair_distance` (new) |
+| Scripts | `distance.py`, `plot_distance.py` |
+| Features | all single bits, plus pairs at distance `= ℓ` (shell) or `≤ r` (cut). Distance: periodic ring for Clifford (#337), open chain for Haar (`fourier_framework`). Time is ignored: two bits of the same site at different times have `ℓ = 0` |
+| Records | full record (mid-circuit bits and final readout), or final readout alone (`N` bits) |
+| Clifford | exact string counting; the circuits of `run.py` (400, 400, 300, 100 at `N = 6 .. 12`), 17 values of `p`; full-record term at `N = 12` read from `locality_N12.npz` (same circuits) |
+| Haar | the circuits of `order2.py` (128 at `N = 4`, 48 at `N = 6`), 9 values of `p` |
+| Observables | `C(ℓ, p) = [R²(shell ℓ) − R²(singles)] / R²(∞)`; `R²(cut r) / R²(∞)`; exponential and power-law fits of `C` over `ℓ ≥ 1`; `r_90`, the cut-off reaching 90 % of the gain of all pairs. iid prior in the figures (flat in the summary) |
+| Cost | Clifford about 11 min (`N = 10` dominates through the `4^N` DP); Haar `N = 6` about 40 min on 2 cores |
+
+## Results
+
+![shells](figures/distance_shells.png)
+![cut](figures/distance_cut.png)
+![scales](figures/distance_scales.png)
+
+**Clifford, full record.** `C(ℓ)` decreases with `ℓ` at every `p > 0`, and an
+exponential fits slightly better than a power law (fit `R²` 0.9–0.98 against
+0.8–0.94, on 3 to 6 points). But the decay length does not behave like a
+correlation length of the area-law phase: above `p_c` it grows with the
+system, `ξ(p = 0.5) = 1.3, 1.9, 2.4, 2.8` at `N = 6, 8, 10, 12`, and it shows
+no peak at `p_c`. The cut-off curves rise up to `r = N/2` at every `p`; their
+90 % radius is `r_90 ≈ 2.0, 2.8, 3.6, 4.5`, about `0.37 N`, and almost
+independent of `p` for `p ≥ 0.1`.
+
+**Clifford, final readout alone.** For `p ≥ 0.1` (`N = 6`) or `p ≥ 0.05`
+(`N ≥ 8`), fewer than a quarter of the circuits transmit anything through
+the final bits: with `T = 2N` the measurements purify the final state, and
+the input survives only in the mid-circuit bits. No profile can be measured
+there.
+
+**Haar, full record.** Here `p` matters: `r_90` falls from 2.4 to 1.0
+(`N = 4`) and from 3.7 to 1.9 (`N = 6`) between `p = 0` and `0.5`, so pairs
+of short range become enough at large `p`. But `r_90` still grows with `N` at
+`p = 0.5` (1.0 to 1.9), and `ξ` from the shells *increases* with `p`
+(2.5 to 4.3 at `N = 6`), the opposite of a shrinking correlation length.
+With two sizes, no divergence or exponent can be extracted.
+
+**Haar, final readout alone.** Nearly independent of `p`: `R²_flat(∞)` is
+`(2^N − 1)/(3^N − 1)` at every `p` (0.188 and 0.087), because the
+mid-circuit measurements only dephase and a generic span of the `2^N` final
+parities keeps its dimension. The flat prior then counts dimensions; iid
+moves by 10 %.
+
+## Verdict on the claims of the issue
+
+| Claim | Verdict |
+| --- | --- |
+| A: `C(ℓ) ~ exp(−ℓ/ξ)` above `p_c` | **Partly.** An exponential fits a little better than a power law, at every `p`, not only above `p_c`. With `ℓ ≤ N/2 ≤ 6` the two forms are hard to tell apart |
+| A: `ξ(p)` diverges at `p_c` | **Not seen.** Clifford: no peak, and `ξ` grows with `N` deep in the area-law phase. Haar: `ξ` grows with `p` |
+| A: power law at `p_c` | **Not seen.** No change of the fit quality at `p_c` |
+| A: small short-range signal in the volume-law phase | **Partly.** `C` is smallest at small `p` (except `p = 0`), but at every `ℓ`, not only at short range |
+| B: saturation at `r_cut ≈ 1–2` in the area-law phase | **Not confirmed.** Clifford: `r_90 ≈ 0.37 N` at every `p`. Haar: `r_90` decreases with `p` (1.0 at `N = 4`, `p = 0.5`) but grows with `N` |
+| B: keeps rising to `N/2` in the volume-law phase | **Yes**, but so it does above `p_c` in Clifford |
+| B: the elbow traces the phase boundary | **Not seen**: no feature of `r_90(p)` at `p_c` |
+
+## Tests (`tests/test_pair_distance.py`)
+
+- Distances on a ring and a chain.
+- Clifford: singles and all pairs give exactly the strings with `w ≤ 1` and
+  `w ≤ 2` of the DP of #386, the full term is `G`, the largest cut keeps
+  every pair, cuts are nested and above the shells.
+- Clifford: the alive pairs and their strings equal `parity_strings` (300
+  random pairs).
+- Final readout alone: `2^N` strings without measurement.
+- Haar: shell/cut spans agree with `low_order_readout` and `effect_basis`.
+- `distance.py` is reproducible with the seed (both families).
+
+## Run
+
+    OMP_NUM_THREADS=1 uv run python experiments/readout_locality/distance.py --family clifford --n 10 --circuits 300
+    OMP_NUM_THREADS=1 uv run python experiments/readout_locality/distance.py --family clifford --n 12 --circuits 100 --no-full
+    OMP_NUM_THREADS=1 uv run python experiments/readout_locality/distance.py --family haar --n 6 --circuits 48
+    uv run python experiments/readout_locality/plot_distance.py
+
+(`N = 6, 8` Clifford with 400 circuits, `N = 4` Haar with 128.)
+`figures/summary_distance.json` holds every curve and fit.
