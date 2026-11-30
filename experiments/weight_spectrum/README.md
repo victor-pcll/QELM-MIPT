@@ -36,7 +36,7 @@ the group of the effect (`weight_spectrum.group_weight_spectrum`, N <= 30).
 | --- | --- | --- |
 | Clifford, `W_k` | 8, 12, 16, 20, 24 | 2000 (1000 at N = 24) |
 | Haar, `W_k` | 6, 8, 10 | 1000, 1000, 300 |
-| Clifford, `k(ell)` | 16, 24, 32, 64, 128, 256 | 1000, 1000, 1000, 500, 300, 150 (300 for the 23 extra p of N = 256) |
+| Clifford, `k(ell)` | 16, 24, 32, 64, 128, 256 | 1000, 1000, 1000, 500, 300, 300 (N = 256: 95 values of p) |
 | Haar, `k(ell)` | 6, 8 | 1000 |
 
 p in {0.02, 0.05, 0.08, 0.10, 0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.22,
@@ -76,7 +76,7 @@ is what the transition confines, not the weight of the operators. At p = 0.9
 `P(k)` peaks at `k/N ≈ 0.6` while `rho(ell)` vanishes beyond ell ≈ 3. The mean
 length at N = 256 is 15.0 (p = 0.05), 7.9 (p_c), 2.7 (p = 0.25), 1.4
 (p = 0.9). At p_c, `rho(ell) ~ ell^-a` on 4 <= ell <= N/4 with
-a = 2.04 ± 0.03, 2.07 ± 0.03, 2.05 ± 0.03 (N = 64, 128, 256), the `ell^-2` of
+a = 2.04 ± 0.03, 2.07 ± 0.03, 2.05 ± 0.02 (N = 64, 128, 256), the `ell^-2` of
 Li, Chen & Fisher. Above p_c, `rho` decays exponentially; below, the tail is
 heavier (slope -1.6 at p = 0.05) and the sum of `rho` over ell <= N/2 is the
 purified fraction `1 - Delta/N` (0.55 at p = 0.05).
@@ -86,19 +86,19 @@ Lengths are averaged in pairs (ell, ell + 1) to remove the even/odd zigzag of
 the brickwork. At p_c, `ell^2 rho(ell)` is flat for 4 <= ell <= N/4 at
 N = 64, 128, 256 (beyond N/4 the ring bends it up). Above p_c, a fit of
 `log(ell^2 rho) = c - ell / xi` (weighted, from ell >= 4 while the signal is
-above 3 sigma, bootstrap errors over circuits) gives xi = 27.6 ± 1.7 (p = 0.18),
-12.2 ± 0.5 (0.20), 9.1 ± 0.5 (0.22), 5.1 ± 0.2 (0.25), 3.7 ± 0.2 (0.30) at N = 256; xi does
+above 3 sigma, bootstrap errors over circuits) gives xi = 28.9 ± 1.2 (p = 0.18),
+12.9 ± 0.4 (0.20), 8.8 ± 0.3 (0.22), 5.3 ± 0.2 (0.25), 3.5 ± 0.1 (0.30) at N = 256; xi does
 not depend on N for p >= 0.20 (N = 64 at p = 0.18 has xi > N/2). The fit
-`xi ~ (p - p_c)^-nu` gives nu = 1.03 ± 0.04 (statistical only), below the
-nu = 1.31 of the collapse of Delta (#385): these points have xi <= 28, far
+`xi ~ (p - p_c)^-nu` gives nu = 1.05 ± 0.03 (statistical only), below the
+nu = 1.31 of the collapse of Delta (#385): these points have xi <= 29, far
 from p_c, where corrections to scaling are large, and the result depends on
 the ansatz `ell^-2 exp(-ell / xi)`. Treat it as an estimate, not a measurement
 of nu. The link between `sum_{ell <= r} rho(ell)` and the capacity of a readout
 of range r is not tested here.
 
 **Heatmap (`lengths_heatmap.png`).** `rho(ell, p)` at N = 256, linear p axis,
-log ell axis, 42 values of p (300 circuits for the 23 added ones, 150 for the
-others), lengths in 25 classes of geometric width holding as many even as odd
+log ell axis, 95 values of p (step 0.01 from 0.02 to 0.90, plus 0.005 steps
+near p_c), 300 circuits for every p, lengths in 25 classes of geometric width holding as many even as odd
 lengths, cells below three standard errors in grey. Below p_c the generators
 reach ell ~ N/2; above p_c the detected lengths shrink to a few sites (at
 p = 0.9, ell <= 4).

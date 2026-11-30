@@ -90,6 +90,12 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="store k(ell) of the intervals (and W_k for Haar)",
     )
+    parser.add_argument(
+        "--extend",
+        action="store_true",
+        help="top up the p already written to --samples circuits (the new "
+        "circuits take the next sample indices, so the old ones are kept)",
+    )
     args = parser.parse_args(argv)
 
     table = SAMPLES_INTERVALS if args.intervals else SAMPLES
@@ -114,13 +120,16 @@ def main(argv: list[str] | None = None) -> None:
         if any(old[k] != result[k] for k in ("model", "n", "ratios", "seed")):
             raise SystemExit(f"{path} holds another configuration; use --out.")
         result["per_p"] = old["per_p"]
-    done = {row["p"] for row in result["per_p"]}  # type: ignore[attr-defined]
+    rows_by_p = {row["p"]: row for row in result["per_p"]}  # type: ignore[attr-defined]
+    key0 = f"K_T{args.ratios[0]}N" if args.intervals else f"W_T{args.ratios[0]}N"
     chunk = max(1, samples // (4 * args.workers))
     with ProcessPoolExecutor(args.workers) as pool:
         for p in args.p or P_GRID:
-            if p in done:
+            have = len(rows_by_p[p][key0]) if p in rows_by_p else 0
+            if have >= samples or (have and not args.extend):
                 continue
             t0 = time.time()
+            # samples have = 0..have-1 already exist; their seeds are untouched
             jobs = [
                 (
                     args.model,
@@ -132,19 +141,29 @@ def main(argv: list[str] | None = None) -> None:
                     min(chunk, samples - f),
                     args.intervals,
                 )
-                for f in range(0, samples, chunk)
+                for f in range(have, samples, chunk)
             ]
             data = np.concatenate(list(pool.map(_chunk, jobs)))
-            row: dict[str, object] = {"p": p}
+            row: dict[str, object] = rows_by_p.get(p, {"p": p})
             for i, r in enumerate(args.ratios):
                 key = f"K_T{r}N" if args.intervals else f"W_T{r}N"
                 vals = data[:, i]
                 if args.intervals and args.model == "haar":
-                    row[f"W_T{r}N"] = [[float(f"{v:.7g}") for v in s]
-                                       for s in vals[:, : args.n + 1]]  # fmt: skip
+                    w_key = f"W_T{r}N"
+                    row[w_key] = (
+                        list(row.get(w_key, []))
+                        + [  # type: ignore[call-overload]
+                            [float(f"{v:.7g}") for v in s]
+                            for s in vals[:, : args.n + 1]
+                        ]
+                    )
                     vals = vals[:, args.n + 1 :]
-                row[key] = [[float(f"{v:.7g}") for v in s] for s in vals]
-            result["per_p"].append(row)  # type: ignore[attr-defined]
+                row[key] = list(row.get(key, [])) + [  # type: ignore[call-overload]
+                    [float(f"{v:.7g}") for v in s] for s in vals
+                ]
+            if p not in rows_by_p:
+                rows_by_p[p] = row
+                result["per_p"].append(row)  # type: ignore[attr-defined]
             result["per_p"].sort(key=lambda d: d["p"])  # type: ignore[attr-defined]
             path.write_text(json.dumps(result))
             print(
