@@ -132,3 +132,97 @@ def test_script_reproducible(tmp_path: Path) -> None:
         b = np.load(tmp_path / "b" / f"distance_{fam}_N4.npz")
         np.testing.assert_allclose(a["cut"], b["cut"])
         assert a["scalars"].shape == (2, 2, 2, 2, 3)
+
+
+# ---------------------------------------------------------------------------
+# Confined targets in the measurement basis (issue #397)
+# ---------------------------------------------------------------------------
+
+TARGETS = REPO_ROOT / "experiments" / "readout_locality" / "targets.py"
+
+
+def test_z_targets() -> None:
+    keys, support = pd.z_targets(4, "periodic")
+    assert keys.size == 8 and list(support) == [1] * 4 + [2] * 4
+    assert keys[0] == 1 << 4 and keys[-1] == (1 << 7) | (1 << 4)
+    keys, support = pd.z_targets(4, "open")
+    assert keys.size == 7 and support.sum() == 4 + 6
+
+
+def test_code_index() -> None:
+    # Z on site 0 (most significant), X on the last site.
+    assert pd.code_index(3, 1 << 3) == 3 * 16
+    assert pd.code_index(3, 1 << 2) == 1
+    assert pd.code_index(3, (1 << 2) | (1 << 5)) == 2
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+@pytest.mark.parametrize("p", [0.1, 0.3])
+def test_clifford_targets_match_minimal_weights(seed: int, p: float) -> None:
+    """In ``G``, order 1 and order 2 are ``w < inf``, ``w <= 1``, ``w <= 2``."""
+    n = 6
+    circ = clifford(n, p, seed)
+    keys, _ = pd.z_targets(n, "periodic")
+    out = pd.clifford_targets(circ, keys, "full")
+    w = rl.min_parity_weights(circ)
+    # min_parity_weights is indexed by the per-site codes (I, X, Z, Y).
+    code = {(0, 0): 0, (1, 0): 1, (0, 1): 2, (1, 1): 3}
+    wt = np.array(
+        [
+            w[tuple(code[(int(k) >> i) & 1, (int(k) >> (n + i)) & 1] for i in range(n))]
+            for k in keys
+        ]
+    )
+    np.testing.assert_array_equal(out[:, 0], wt < rl.INF)
+    np.testing.assert_array_equal(out[:, 1], wt <= 1)
+    np.testing.assert_array_equal(out[:, 2], wt <= 2)
+    np.testing.assert_array_equal(out[:, -1], out[:, 2])
+    assert np.all(np.diff(out[:, 3:], axis=1) >= 0)
+    assert np.all(out[:, 2] <= out[:, 0])
+
+
+def test_in_effect_group_matches_span() -> None:
+    circ = clifford(6, 0.2, 5)
+    a_map, b_map = rl.parity_linear_maps(circ)
+    keys = pd._keys(b_map)
+    group = set(pd.span_keys(a_map, keys).tolist())
+    probe = np.arange(1, 4**6, 37)
+    want = np.array([int(t) in group for t in probe])
+    np.testing.assert_array_equal(pd.in_effect_group(a_map, keys, probe), want)
+
+
+@pytest.mark.parametrize("record", ["full", "final"])
+def test_dense_targets_match_low_order(record: str) -> None:
+    n = 4
+    circ = ff.draw_circuit(n, 2 * n, 0.3, "haar", np.random.default_rng(7))
+    keys, _ = pd.z_targets(n, "open")
+    out = pd.dense_targets(circ, keys, record)
+    w = ff.input_weights(n, "xz")
+    vis = np.flatnonzero(w > 0)[1:]
+    pos = [int(np.searchsorted(vis, pd.code_index(n, int(k)))) for k in keys]
+    steps, _ = pd.ff_bit_sites(circ)
+    idx = np.arange(steps.size) if record == "full" else np.flatnonzero(steps == 2 * n)
+    subsets = [(int(i),) for i in idx] + [
+        (int(a), int(b)) for k, a in enumerate(idx) for b in idx[k + 1 :]
+    ]
+    d2 = lo.projector_diagonal(lo.parity_rows(circ, subsets), w)
+    np.testing.assert_allclose(out[:, 2], d2[pos], atol=1e-9)
+    np.testing.assert_allclose(out[:, -1], out[:, 2], atol=1e-9)
+    assert np.all(out[:, 1] <= out[:, 2] + 1e-9)
+    assert np.all(out[:, 2] <= out[:, 0] + 1e-9)
+    assert np.all((out >= -1e-9) & (out <= 1 + 1e-9))
+
+
+def test_targets_script_reproducible(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location("targets", TARGETS)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    args = ["--n", "4", "--circuits", "2", "--workers", "1", "--p", "0", "0.3"]
+    for fam, nt in (("clifford", 8), ("haar", 7)):
+        for d in ("a", "b"):
+            mod.main([*args, "--family", fam, "--out", str(tmp_path / d)])
+        a = np.load(tmp_path / "a" / f"targets_{fam}_N4.npz")
+        b = np.load(tmp_path / "b" / f"targets_{fam}_N4.npz")
+        np.testing.assert_allclose(a["r2"], b["r2"])
+        assert a["r2"].shape[:4] == (2, 2, 2, nt)

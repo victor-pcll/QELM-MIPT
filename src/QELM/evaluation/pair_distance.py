@@ -259,3 +259,165 @@ def dense_shell_cut(
         order2=terms(np.ones(dist.size, dtype=bool)),
         full=(tf.rank / count, tf.wtrace / total),
     )
+
+
+# ---------------------------------------------------------------------------
+# Single-string targets confined in the measurement basis (issue #397)
+# ---------------------------------------------------------------------------
+
+
+def _xor_basis(vectors: list[int]) -> dict[int, int]:
+    """Linear basis over GF(2) of integer bit vectors, keyed by leading bit."""
+    basis: dict[int, int] = {}
+    for v in vectors:
+        while v:
+            top = v.bit_length() - 1
+            if top not in basis:
+                basis[top] = v
+                break
+            v ^= basis[top]
+    return basis
+
+
+def _reduces(v: int, basis: dict[int, int]) -> bool:
+    while v:
+        top = v.bit_length() - 1
+        if top not in basis:
+            return False
+        v ^= basis[top]
+    return True
+
+
+def in_effect_group(
+    a_map: np.ndarray, keys: np.ndarray, targets: np.ndarray
+) -> np.ndarray:
+    """Whether each target string is ``B S`` for some ``S`` with ``A S = 0``.
+
+    Columns of ``[B; A]`` packed as integers (``B`` part = the string key in
+    the low bits, ``A`` part above it); a target is in the group iff
+    ``(key, 0)`` is in their GF(2) column span.
+    """
+    shift = int(
+        max(int(keys.max()) if keys.size else 0, int(targets.max())).bit_length()
+    )
+    cols = []
+    for j in range(keys.size):
+        hi = 0
+        for i in np.flatnonzero(a_map[:, j]):
+            hi |= 1 << int(i)
+        cols.append(int(keys[j]) | (hi << shift))
+    basis = _xor_basis(cols)
+    return np.array([_reduces(int(t), basis) for t in targets])
+
+
+def z_targets(n: int, boundary: str) -> tuple[np.ndarray, np.ndarray]:
+    """Keys ``[x | z]`` of ``Z_i`` (``N``) and ``Z_i Z_{i+1}`` (ring: ``N``;
+    chain: ``N - 1``), in that order, and the support of each."""
+    singles = [1 << (n + i) for i in range(n)]
+    last = n if boundary == "periodic" else n - 1
+    pairs = [(1 << (n + i)) | (1 << (n + (i + 1) % n)) for i in range(last)]
+    keys = np.array(singles + pairs, dtype=np.int64)
+    return keys, np.array([1] * len(singles) + [2] * len(pairs))
+
+
+def clifford_targets(
+    circuit: CliffordQELM, targets: np.ndarray, record: str = "full"
+) -> np.ndarray:
+    """``R^2`` (0 or 1) of single-string targets for each readout.
+
+    Returns:
+        ``(n_targets, 3 + l_max + 1)`` float array: columns ``full``
+        (the target is in ``G``), ``single`` (order 1), ``order2``, then
+        ``cut(r)`` for ``r = 0 .. l_max`` (singles + pairs at periodic
+        distance ``<= r``).
+    """
+    if record not in RECORDS:
+        raise ValueError(f"unknown record {record!r}")
+    n = circuit.N
+    a_map, b_map = rl.parity_linear_maps(circuit)
+    steps, sites = bit_times(circuit)
+    keep = np.ones(steps.size, dtype=bool) if record == "full" else steps == circuit.T
+    idx = np.flatnonzero(keep)
+    a_sub, keys_all = a_map[:, idx], _keys(b_map)[idx]
+    sites = sites[idx]
+    alive1 = ~a_sub.any(axis=0)
+    b, c, dist = pair_index(sites, n, "periodic")
+    if a_sub.shape[0]:
+        packed = np.packbits(a_sub, axis=0).T
+        col = np.unique(packed, axis=0, return_inverse=True)[1].ravel()
+        alive2 = col[b] == col[c]
+    else:
+        alive2 = np.ones(b.size, dtype=bool)
+    pair_keys = keys_all[b] ^ keys_all[c]
+    l_max = max_distance(n, "periodic")
+    out = np.zeros((targets.size, 3 + l_max + 1))
+    one = np.isin(targets, keys_all[alive1])
+    out[:, 0] = in_effect_group(a_sub, keys_all, targets)
+    out[:, 1] = one
+    out[:, 2] = one | np.isin(targets, pair_keys[alive2])
+    for r in range(l_max + 1):
+        near = pair_keys[alive2 & (dist <= r)]
+        out[:, 3 + r] = one | np.isin(targets, near)
+    return out
+
+
+def code_index(n: int, key: int) -> int:
+    """Index in ``pauli_codes`` order (site 0 most significant, ``Z = 3``,
+    ``X = 1``, ``Y = 2``) of the string with key ``[x | z]``."""
+    idx = 0
+    for i in range(n):
+        x, z = (key >> i) & 1, (key >> (n + i)) & 1
+        idx = 4 * idx + {(0, 0): 0, (1, 0): 1, (1, 1): 2, (0, 1): 3}[(x, z)]
+    return idx
+
+
+def dense_targets(
+    circuit: ff.Circuit,
+    targets: np.ndarray,
+    record: str = "full",
+    boundary: str = "open",
+    ensemble: str = "xz",
+) -> np.ndarray:
+    """``R^2 = [Pi]_aa`` of single-string targets ``a`` for each readout.
+
+    Same columns as :func:`clifford_targets`; values in ``[0, 1]`` (a Haar
+    span is not spanned by strings).
+    """
+    if record not in RECORDS:
+        raise ValueError(f"unknown record {record!r}")
+    n = circuit.n
+    w = ff.input_weights(n, ensemble)
+    keep = w > 0
+    keep[0] = False
+    position = np.cumsum(keep) - 1  # index among the visible strings
+    tpos = np.array([position[code_index(n, int(t))] for t in targets])
+    steps, sites = ff_bit_sites(circuit)
+    idx = np.arange(steps.size)
+    if record == "final":
+        idx = np.flatnonzero(steps == len(circuit.gates))
+    singles: list[tuple[int, ...]] = [(int(b),) for b in idx]
+    bb, cc, dist = pair_index(sites[idx], n, boundary)
+    pairs: list[tuple[int, ...]] = [
+        (int(idx[b]), int(idx[c])) for b, c in zip(bb, cc, strict=True)
+    ]
+    rows = lo.parity_rows(circuit, singles + pairs)
+    r1, r2 = rows[: len(singles)], rows[len(singles) :]
+
+    def diag(sel: np.ndarray) -> np.ndarray:
+        return lo.projector_diagonal(np.concatenate([r1, r2[sel]]), w)[tpos]
+
+    l_max = max_distance(n, boundary)
+    out = np.zeros((targets.size, 3 + l_max + 1))
+    if record == "full":
+        full_rows = rb.effect_basis(circuit)
+    else:
+        all_sets = [
+            tuple(int(idx[i]) for i in range(n) if (m >> i) & 1) for m in range(1, 2**n)
+        ]
+        full_rows = lo.parity_rows(circuit, all_sets)
+    out[:, 0] = lo.projector_diagonal(full_rows, w)[tpos]
+    out[:, 1] = diag(np.zeros(dist.size, dtype=bool))
+    out[:, 2] = diag(np.ones(dist.size, dtype=bool))
+    for r in range(l_max + 1):
+        out[:, 3 + r] = diag(dist <= r)
+    return out

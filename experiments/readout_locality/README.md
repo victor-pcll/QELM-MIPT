@@ -362,3 +362,78 @@ moves by 10 %.
 
 (`N = 6, 8` Clifford with 400 circuits, `N = 4` Haar with 128.)
 `figures/summary_distance.json` holds every curve and fit.
+
+# Confined targets in the measurement basis (issue #397)
+
+Question: keep the strict order-`≤ 2` linear readout, but give it a target
+suited to it: one input string, local and diagonal in the measurement basis,
+`Z_i` or `Z_i Z_{i+1}`. How much of it is transmitted, how much does order 2
+read, and how far apart must the pairs be? French legends:
+[`legendes_targets.md`](legendes_targets.md).
+
+A target equal to the parity of two *recorded* bits is itself an order-2
+feature (`R²(2) = 1` by construction); the input string `Z_i Z_{i+1}` is the
+non-trivial version studied here. For a single-string target `R² = [Π]_aa`,
+independent of the prior.
+
+## What is computed
+
+| | |
+| --- | --- |
+| Library | `pair_distance.clifford_targets`, `in_effect_group`, `dense_targets`, `z_targets` |
+| Scripts | `targets.py`, `plot_targets.py` |
+| Clifford | exact 0/1 per circuit by GF(2) membership (no `4^N` DP), circuits of `run.py`, 2000 circuits at `N = 6, 8, 10, 12, 14, 16, 20`, 17 values of `p`, periodic distance |
+| Haar | `[Π]_aa` from the Pauli-basis backward evolution, circuits of `order2.py` (128 at `N = 4`, 48 at `N = 6`), open distance |
+| Columns | full record, order 1, order 2, cut `r = 0 .. l_max`; full record and final readout alone |
+| Cost | Clifford `N = 20`: 5 min for 2000 circuits; Haar `N = 6`: 20 min on 3 cores |
+
+## Results
+
+![clifford](figures/targets_clifford.png)
+![haar](figures/targets_haar.png)
+![cut](figures/targets_cut.png)
+
+**Clifford.** `R²(2)` is independent of `N` from 6 to 20 at every `p`: the
+order-2 readout of a local target is local. `R²(∞)` decreases with `N` below
+`p_c` and converges (`N = 12` to 20 overlap), with no crossing. Above
+`p ≈ 0.25`, `R²(2)/R²(∞) ≈ 0.6–0.75` for every `N`; below `p_c` it rises
+towards 1 with `N` (0.96 at `N = 20`, `p = 0.05`). Pairs at distance 1 give
+89–98 % of the gain of all pairs, distance 2 gives 97–100 %. But the absolute
+level is low, `R²(∞) ≤ 0.17` (`Z_i`) and `≤ 0.10` (`Z_i Z_{i+1}`), and the
+final readout alone transmits nothing for `p ≥ 0.05`.
+
+The cap comes from the first gate layer, which acts before the first
+measurements in #337: a random two-qubit Clifford maps `Z_i` to one of 15
+strings, 3 of them diagonal (`3/15 = 0.2`). At `N = 12`, `T = 1` gives
+`R²(∞) = R²(2) = 0.206` at every `p`; `T = 2, 4, 8, 24` give 0.107, 0.035,
+0.004, 0.000 at `p = 0` and 0.17 at `p = 0.5`. The bottleneck is
+`E_circuit`, not the readout.
+
+**Haar.** The local target is almost fully transmitted: `R²(∞) = 0.95–0.98`
+(`Z_i`) and `0.90–0.97` (`Z_i Z_{i+1}`) at `p = 0.1–0.15`, decreasing slowly
+to 0.79 and 0.68 at `p = 0.5` (`N = 6`). The share read at order 2 grows with
+`p`: 0.73, 0.93, 0.98 at `p = 0.15, 0.3, 0.5` for `Z_i` (`N = 6`); it drops a
+little from `N = 4` to 6 below `p ≈ 0.3` and not above. The best absolute
+`R²(2)` is at `p ≈ 0.3`: 0.86 (`Z_i`) and 0.76 (`Z_i Z_{i+1}`) at `N = 6`,
+against 0.89 and 0.79 at `N = 4`. Pairs at distance `≤ 1` give 60–98 % of
+the gain of all pairs (more at large `p`).
+
+## Tests (`tests/test_pair_distance.py`)
+
+- `z_targets` and `code_index` on small cases.
+- Clifford: in `G`, order 1 and order 2 equal `w < ∞`, `w ≤ 1`, `w ≤ 2` of
+  the DP of #386; cuts are nested and the largest is order 2.
+- `in_effect_group` equals membership in the span of `span_keys`.
+- Haar: order 2 equals `projector_diagonal` of all pairs, for both records.
+- `targets.py` is reproducible (both families).
+
+## Run
+
+    for n in 6 8 10 12 14 16 20; do
+        OMP_NUM_THREADS=1 uv run python experiments/readout_locality/targets.py --family clifford --n $n --circuits 2000
+    done
+    OMP_NUM_THREADS=1 uv run python experiments/readout_locality/targets.py --family haar --n 6 --circuits 48
+    uv run python experiments/readout_locality/plot_targets.py
+
+(`N = 4` Haar with 128 circuits; depth test with `--depth T --n 12
+--circuits 1000`.) `figures/summary_targets.json` holds every curve.
