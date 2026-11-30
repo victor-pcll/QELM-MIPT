@@ -330,20 +330,20 @@ def binned(rho: np.ndarray, bins: list[np.ndarray]) -> np.ndarray:
 def heatmap_figure(
     data: dict[int, dict[float, np.ndarray]], xi: dict[str, Any]
 ) -> dict[str, Any]:
-    """``lengths_heatmap.png``: ``rho(ell, p)`` and ``ell^2 rho(ell, p)``, N = 256.
+    """``lengths_heatmap.png``: ``rho(ell, p)`` at N = 256, linear ``p`` axis.
 
     Lengths in classes of geometric width (:func:`log_bins`), every ``p`` of
     the run as a column; cells whose mean is below three standard errors are
-    grey. ``xi(p)`` is fitted at every ``p > p_c`` where the fit holds.
+    grey. ``xi`` is not drawn (``lengths_xi.png`` has it).
     """
-    from matplotlib.colors import LogNorm, TwoSlopeNorm
+    from matplotlib.colors import LogNorm
 
+    del xi
     n = max(data)
     ps = np.array(sorted(data[n]))
     bins = log_bins(n // 2)
     lo = np.array([b[0] for b in bins], dtype=float)
     hi = np.array([b[-1] for b in bins], dtype=float)
-    centre = np.sqrt(lo * hi)
     rows, errs = [], []
     for p in ps:
         r, e = mean_err(binned(data[n][p], bins))
@@ -352,72 +352,43 @@ def heatmap_figure(
     r = np.array(rows).T  # (classes, p)
     e = np.array(errs).T
     noise = r <= 3 * e  # 3 sigma: few false cells among ~1000
-    pe = np.sqrt(ps[1:] * ps[:-1])
-    pe = np.concatenate([[ps[0] ** 2 / pe[0]], pe, [ps[-1] ** 2 / pe[-1]]])
+    mid = 0.5 * (ps[1:] + ps[:-1])
+    pe = np.concatenate([[ps[0] - (mid[0] - ps[0])], mid,
+                         [ps[-1] + (ps[-1] - mid[-1])]])  # fmt: skip
     le = np.concatenate([lo - 0.5, [hi[-1] + 0.5]])
-    # xi at every p above p_c where the fit holds and xi < N / 8
-    xis = {}
-    for p in ps[ps > P_C + 0.005]:
-        fit = xi_with_error(data[n][p])
-        if fit is not None and fit["xi"] < n / 8:
-            xis[float(p)] = fit
-    xp = np.array(list(xis))
-    xv = np.array([v["xi"] for v in xis.values()])
-    xe = np.array([v["xi_err"] for v in xis.values()])
-    z2 = np.log10(np.where(noise, 1.0, np.abs(r)) * centre[:, None] ** 2)
-    fig, axes = plt.subplots(1, 2, figsize=(15, 5.6))
-    panels = [
-        (np.ma.masked_where(noise, r), LogNorm(vmin=1e-5, vmax=0.5), "magma",
-         r"$\rho(\ell, p)$, generators of length $\ell$ per site (log scale)",
-         r"(a) $\rho(\ell, p)$"),
-        (np.ma.masked_where(noise, z2),
-         TwoSlopeNorm(vcenter=np.log10(2.0), vmin=-2.5, vmax=1.2), "RdBu_r",
-         r"$\log_{10}(\ell^2 \rho)$; white: $\rho = 2/\ell^2$",
-         r"(b) $\ell^2 \rho(\ell, p)$: constant in $\ell$ only at $p_c$"),
-    ]  # fmt: skip
-    for k, (ax, (z, norm, cmap, clab, title)) in enumerate(
-        zip(axes, panels, strict=True)
-    ):
-        ax.set_facecolor("0.82")
-        im = ax.pcolormesh(pe, le, z, norm=norm, cmap=cmap, shading="flat",
-                           edgecolors="none", rasterized=True)  # fmt: skip
-        cb = fig.colorbar(im, ax=ax, pad=0.015)
-        cb.set_label(clab, fontsize=9.5)
-        cb.ax.tick_params(labelsize=8.5)
-        line = "w" if k == 0 else "k"
-        ax.axvline(P_C, color=line, lw=1.0, ls="--")
-        ax.text(P_C * 1.02, 1.08, "$p_c$", color=line, fontsize=10)
-        ax.errorbar(xp, xv, yerr=xe, fmt="o-", color="#2ca02c", mec="w", mew=0.6,
-                    ms=4, lw=1.3, elinewidth=0.8, capsize=0,
-                    label=r"$\xi(p)$, fit of $\ell^{-2} e^{-\ell/\xi}$")  # fmt: skip
-        ax.plot(xp, 4 * xv, ":", color="#2ca02c", lw=1.3, label=r"$4\,\xi(p)$")
-        ax.set_xscale("log")
-        ax.set_yscale("log")
-        ax.set_xlim(pe[0], pe[-1])
-        ax.set_ylim(1, n / 2)
-        for axis in (ax.xaxis, ax.yaxis):
-            axis.set_major_formatter(FormatStrFormatter("%g"))
-            axis.set_minor_formatter(NullFormatter())
-        ax.set_xticks([0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.9])
-        ax.set_yticks([1, 2, 5, 10, 20, 50, 100])
-        ax.set_xlabel("measurement rate $p$")
-        ax.set_ylabel(r"generator length $\ell$ (sites)")
-        ax.set_title(title, fontsize=11.5)
-        ax.legend(fontsize=9, loc="upper right", framealpha=0.9)
-        ax.tick_params(labelsize=9.5)
-    fig.text(0.5, -0.015, f"{len(ps)} values of p, lengths in {len(bins)} "
+    fig, ax = plt.subplots(figsize=(9.5, 5.8))
+    ax.set_facecolor("0.82")
+    im = ax.pcolormesh(pe, le, np.ma.masked_where(noise, r),
+                       norm=LogNorm(vmin=1e-5, vmax=0.5), cmap="magma",
+                       shading="flat", edgecolors="none", rasterized=True)  # fmt: skip
+    cb = fig.colorbar(im, ax=ax, pad=0.015)
+    cb.set_label(r"$\rho(\ell, p)$: generators of length $\ell$ per site "
+                 "(log scale)", fontsize=10)  # fmt: skip
+    cb.ax.tick_params(labelsize=9)
+    ax.axvline(P_C, color="w", lw=1.0, ls="--")
+    ax.text(P_C + 0.008, 1.1, f"$p_c$ = {P_C}", color="w", fontsize=10)
+    ax.set_yscale("log")
+    ax.set_xlim(pe[0], pe[-1])
+    ax.set_ylim(1, n / 2)
+    ax.yaxis.set_major_formatter(FormatStrFormatter("%g"))
+    ax.yaxis.set_minor_formatter(NullFormatter())
+    ax.set_yticks([1, 2, 5, 10, 20, 50, 100])
+    ax.set_xticks([0.02, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])
+    ax.set_xlabel("measurement rate $p$", fontsize=11)
+    ax.set_ylabel(r"generator length $\ell$ (sites)", fontsize=11)
+    ax.tick_params(labelsize=10)
+    ax.set_title(f"Clifford, N = {n}, no final readout, T = 4N: "
+                 r"length density $\rho(\ell, p)$", fontsize=12)  # fmt: skip
+    fig.text(0.5, -0.01, f"{len(ps)} values of p, lengths in {len(bins)} "
              "classes of geometric width; grey: below 3 standard errors "
              "(no generator of that length detected)", ha="center", fontsize=9,
              color="0.3")  # fmt: skip
-    fig.suptitle(f"Clifford, N = {n}, no final readout, T = 4N: spatial phase "
-                 "diagram of the operator lengths", fontsize=12.5)  # fmt: skip
     fig.tight_layout()
     fig.savefig(OUT / "lengths_heatmap.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
     return {"N": n, "p": ps.tolist(), "ell_lo": lo.tolist(), "ell_hi": hi.tolist(),
             "rho": np.where(noise, np.nan, r).tolist(),
-            "rho_err": e.tolist(),
-            "xi": {f"{p:g}": v for p, v in xis.items()}}  # fmt: skip
+            "rho_err": e.tolist()}  # fmt: skip
 
 
 def main() -> None:
