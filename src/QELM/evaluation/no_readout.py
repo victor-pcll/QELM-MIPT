@@ -119,6 +119,29 @@ def _walsh_hadamard(a: np.ndarray) -> None:
         h *= 2
 
 
+def support_weights(rho: np.ndarray, n: int) -> np.ndarray:
+    """``sum c_P^2`` over the strings ``P`` of each exact support.
+
+    Args:
+        rho: As in :func:`region_weights`.
+        n: Number of qubits.
+
+    Returns:
+        Real array of length ``2^N``: entry ``mask`` is the sum of
+        ``c_P^2`` over the strings whose support is exactly the region of
+        ``mask`` (convention of :func:`region_weights`). Entry 0 is
+        ``c_I^2 = 1``.
+    """
+    dim = 2**n
+    i = np.arange(dim)
+    # f[x, i] = rho[i, i xor x]; its transform over i gives c(x, z).
+    f = rho[i[None, :], i[None, :] ^ i[:, None]]
+    _walsh_hadamard(f)
+    c2 = np.abs(f).astype(np.float64) ** 2
+    support = (i[:, None] | i[None, :]).ravel()
+    return np.bincount(support, weights=c2.ravel(), minlength=dim)
+
+
 def region_weights(rho: np.ndarray, n: int) -> np.ndarray:
     """``1 + W_A`` for every region ``A``, from a density matrix.
 
@@ -132,14 +155,7 @@ def region_weights(rho: np.ndarray, n: int) -> np.ndarray:
         region ``A`` of the sites ``s`` with bit ``N - 1 - s`` set in
         ``mask``. Entry 0 is 1, the last entry ``1 + W``.
     """
-    dim = 2**n
-    i = np.arange(dim)
-    # f[x, i] = rho[i, i xor x]; its transform over i gives c(x, z).
-    f = rho[i[None, :], i[None, :] ^ i[:, None]]
-    _walsh_hadamard(f)
-    c2 = np.abs(f).astype(np.float64) ** 2
-    support = (i[:, None] | i[None, :]).ravel()
-    w = np.bincount(support, weights=c2.ravel(), minlength=dim)
+    w = support_weights(rho, n)
     for bit in range(n):  # zeta transform: sum over the subsets of each mask
         v = w.reshape(-1, 2, 2**bit)
         v[:, 1, :] += v[:, 0, :]
