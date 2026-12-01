@@ -45,6 +45,7 @@ PHASES = {0.05: ("tab:blue", "volume law"), 0.16: ("k", "critical"),
 XI_P = [0.18, 0.20, 0.22, 0.25, 0.30, 0.35]
 XI_SHOW = {0.18: "#fcae91", 0.22: "#fb6a4a", 0.30: "#a50f15"}
 N_BOOT = 200
+N_MAX = 256  # N = 512 (23 values of p) is used by xi_tail.py only
 
 
 def blues(n: int) -> list[Any]:
@@ -58,6 +59,8 @@ def load() -> dict[int, dict[float, np.ndarray]]:
     for path in RUNS.glob("intervals_clifford_N*.json"):
         d = json.loads(path.read_text())
         n = d["n"]
+        if n > N_MAX:
+            continue
         out[n] = {
             row["p"]: length_density(np.array(row[f"K_T{RATIO}N"]))[:, 1 : n // 2 + 1]
             for row in d["per_p"]
@@ -335,50 +338,44 @@ def binned(rho: np.ndarray, bins: list[np.ndarray]) -> np.ndarray:
 def heatmap_figure(
     data: dict[int, dict[float, np.ndarray]], xi: dict[str, Any]
 ) -> dict[str, Any]:
-    """``lengths_heatmap.png``: ``rho(ell, p)`` at N = 256, linear ``p`` axis.
+    """``lengths_heatmap.png``: ``rho(ell, p)`` at N = 256, linear axes.
 
-    Lengths in classes of geometric width (:func:`log_bins`), every ``p`` of
-    the run as a column; cells whose mean is below three standard errors are
-    grey. ``xi`` is not drawn (``lengths_xi.png`` has it).
+    Every pair of lengths ``(ell, ell + 1)`` is one row (the brickwork zigzag
+    averages out), every ``p`` of the run one column; cells whose mean is
+    below three standard errors are left white. ``xi`` is not drawn.
     """
     from matplotlib.colors import LogNorm
 
     del xi
     n = max(data)
     ps = np.array(sorted(data[n]))
-    bins = log_bins(n // 2)
-    lo = np.array([b[0] for b in bins], dtype=float)
-    hi = np.array([b[-1] for b in bins], dtype=float)
     rows, errs = [], []
     for p in ps:
-        r, e = mean_err(binned(data[n][p], bins))
+        ell, rp = pairs(data[n][p])
+        r, e = mean_err(rp)
         rows.append(r)
         errs.append(e)
-    r = np.array(rows).T  # (classes, p)
+    r = np.array(rows).T  # (pairs, p)
     e = np.array(errs).T
-    noise = r <= 3 * e  # 3 sigma: few false cells among ~1000
+    noise = r <= 3 * e
     mid = 0.5 * (ps[1:] + ps[:-1])
     pe = np.concatenate([[ps[0] - (mid[0] - ps[0])], mid,
                          [ps[-1] + (ps[-1] - mid[-1])]])  # fmt: skip
-    pe = np.clip(pe, 0.0, 1.0)  # p = 0 and p = 1 are the ends of the axis
-    le = np.concatenate([lo - 0.5, [hi[-1] + 0.5]])
+    pe = np.clip(pe, 0.0, 1.0)
+    le = np.concatenate([ell - 1.0, [ell[-1] + 1.0]])  # pair (l, l+1): [l-1/2, l+3/2]
     fig, ax = plt.subplots(figsize=(9.5, 5.8))
-    ax.set_facecolor("0.82")
+    ax.set_facecolor("white")
     im = ax.pcolormesh(pe, le, np.ma.masked_where(noise, r),
-                       norm=LogNorm(vmin=1e-5, vmax=0.5), cmap="magma",
+                       norm=LogNorm(vmin=1e-5, vmax=0.5), cmap="magma_r",
                        shading="flat", edgecolors="none", rasterized=True)  # fmt: skip
     cb = fig.colorbar(im, ax=ax, pad=0.015)
-    cb.set_label(r"$\rho(\ell, p)$: generators of length $\ell$ per site "
-                 "(log scale)", fontsize=10)  # fmt: skip
+    cb.set_label(r"$\rho(\ell, p)$: generators of length $\ell$ per site",
+                 fontsize=10)  # fmt: skip
     cb.ax.tick_params(labelsize=9)
-    ax.axvline(P_C, color="w", lw=1.0, ls="--")
-    ax.text(P_C + 0.008, 1.1, f"$p_c$ = {P_C}", color="w", fontsize=10)
-    ax.set_yscale("log")
+    ax.axvline(P_C, color="0.3", lw=1.0, ls="--")
+    ax.text(P_C + 0.008, 0.93 * n / 2, f"$p_c$ = {P_C}", color="0.2", fontsize=10)
     ax.set_xlim(pe[0], pe[-1])
-    ax.set_ylim(1, n / 2)
-    ax.yaxis.set_major_formatter(FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_formatter(NullFormatter())
-    ax.set_yticks([1, 2, 5, 10, 20, 50, 100])
+    ax.set_ylim(0.5, n / 2 + 0.5)
     ax.set_xticks(np.linspace(0, 1, 11))
     ax.xaxis.set_major_formatter(FormatStrFormatter("%g"))
     ax.set_xlabel("measurement rate $p$", fontsize=11)
@@ -386,14 +383,14 @@ def heatmap_figure(
     ax.tick_params(labelsize=10)
     ax.set_title(f"Clifford, N = {n}, no final readout, T = 4N: "
                  r"length density $\rho(\ell, p)$", fontsize=12)  # fmt: skip
-    fig.text(0.5, -0.01, f"{len(ps)} values of p, lengths in {len(bins)} "
-             "classes of geometric width; grey: below 3 standard errors "
-             "(no generator of that length detected)", ha="center", fontsize=9,
+    fig.text(0.5, -0.01, f"{len(ps)} values of p, one row per pair of lengths "
+             r"$(\ell, \ell+1)$; white: below 3 standard errors (no generator "
+             "of that length detected)", ha="center", fontsize=9,
              color="0.3")  # fmt: skip
     fig.tight_layout()
     fig.savefig(OUT / "lengths_heatmap.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
-    return {"N": n, "p": ps.tolist(), "ell_lo": lo.tolist(), "ell_hi": hi.tolist(),
+    return {"N": n, "p": ps.tolist(), "ell_pair": ell.tolist(),
             "rho": np.where(noise, np.nan, r).tolist(),
             "rho_err": e.tolist()}  # fmt: skip
 

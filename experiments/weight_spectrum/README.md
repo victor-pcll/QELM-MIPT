@@ -36,7 +36,7 @@ the group of the effect (`weight_spectrum.group_weight_spectrum`, N <= 30).
 | --- | --- | --- |
 | Clifford, `W_k` | 8, 12, 16, 20, 24 | 2000 (1000 at N = 24) |
 | Haar, `W_k` | 6, 8, 10 | 1000, 1000, 300 |
-| Clifford, `k(ell)` | 6 to 12, 16, 24, 32, 64, 128, 256 | 1000 (N <= 32), 500, 300, 300; p from 0 to 1 (45 values, 107 at N = 256) |
+| Clifford, `k(ell)` | 6 to 12, 16, 24, 32, 64, 128, 256 | 1000 (N <= 32), 500, 300, 300; p from 0 to 1 (45 values, 131 at N = 256) |
 | Haar, `k(ell)` | 6, 8, 10 | 1000, 1000, 150 (N = 10: 300 at p = 0) |
 
 p in {0.02, 0.05, 0.08, 0.10, 0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.22,
@@ -96,10 +96,10 @@ the ansatz `ell^-2 exp(-ell / xi)`. Treat it as an estimate, not a measurement
 of nu. The link between `sum_{ell <= r} rho(ell)` and the capacity of a readout
 of range r is not tested here.
 
-**Heatmap (`lengths_heatmap.png`).** `rho(ell, p)` at N = 256, linear p axis,
-log ell axis, 107 values of p (step 0.01 from 0 to 1, plus 0.005 steps
-near p_c), 300 circuits for every p, lengths in 25 classes of geometric width holding as many even as odd
-lengths, cells below three standard errors in grey. Below p_c the generators
+**Heatmap (`lengths_heatmap.png`).** `rho(ell, p)` at N = 256, linear p
+and ell axes, log colour scale, 131 values of p (step 0.01 from 0 to 1, step
+0.005 from 0.1 to 0.4), 300 circuits for every p, one row per pair of lengths
+(ell, ell + 1), cells below three standard errors left white. Below p_c the generators
 reach ell ~ N/2; above p_c the detected lengths shrink to a few sites (at
 p = 0.9, ell <= 4). At p = 0 the references stay maximally mixed and
 `rho = 0` (grey column); at p = 1 only ell <= 2 survives.
