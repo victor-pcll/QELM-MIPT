@@ -102,7 +102,7 @@ and ell axes, log colour scale, 131 values of p (step 0.01 from 0 to 1, step
 (ell, ell + 1), cells below three standard errors left white. Below p_c the generators
 reach ell ~ N/2; above p_c the detected lengths shrink to a few sites (at
 p = 0.9, ell <= 4). At p = 0 the references stay maximally mixed and
-`rho = 0` (grey column); at p = 1 only ell <= 2 survives.
+`rho = 0` (white column); at p = 1 only ell <= 2 survives.
 
 **xi(p) (`lengths_xi_curve.png`).** How xi is computed: (1) `k(ell)` from the
 GF(2) ranks of the effect restricted to each interval, averaged over the N

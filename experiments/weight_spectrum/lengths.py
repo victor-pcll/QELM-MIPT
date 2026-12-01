@@ -39,7 +39,7 @@ OUT = HERE / "figures"
 P_C = 0.1606  # Delta, T = 4N (#385)
 NU_DELTA = 1.31  # nu of Delta, T = 4N (#385)
 RATIO = 4
-STYLE = {"ms": 3.5, "lw": 1.1, "elinewidth": 0.8, "capsize": 0}
+STYLE: dict[str, Any] = {"ms": 3.5, "lw": 1.1, "elinewidth": 0.8, "capsize": 0}
 PHASES = {0.05: ("tab:blue", "volume law"), 0.16: ("k", "critical"),
           0.25: ("tab:red", "area law")}  # fmt: skip
 XI_P = [0.18, 0.20, 0.22, 0.25, 0.30, 0.35]
