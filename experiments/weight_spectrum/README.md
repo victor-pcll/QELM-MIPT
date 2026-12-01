@@ -154,7 +154,7 @@ the runs above.
   O(1) and independent of N (and `k*` of T), with `k*` above the generator
   mass (3.1 against 2.2 at p = 0.3) and equal to it at p = 0.9 (1.4).
 
-**k\* in the record (`kstar.png`, `kstar.py`, `kstar_figure.py`).** Circuit
+**k\* in the record (`kstar.png`, `kstar_freeze.png`, `kstar.py`, `kstar_figure.py`).** Circuit
 of #386 (final Z readout, T = 2N). For an input Pauli `P_i` on one site,
 `k* = w(P_i)`, the fewest record bits whose parity reads it
 (`readout_locality.min_parity_weights`, exact, N <= 12), or unreadable when

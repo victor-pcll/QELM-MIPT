@@ -2,7 +2,8 @@
 """Figure of k*(p, N): fewest record bits that read one input qubit (Clifford).
 
 Reads ``runs/kstar_N*.json`` (:mod:`kstar`) and writes
-``figures/kstar.png`` and ``figures/kstar.json``. For site ``i`` of a
+``figures/kstar.png``, ``figures/kstar_freeze.png`` (linear ``k*(p)``
+with the line ``k = 2``) and ``figures/kstar.json``. For site ``i`` of a
 circuit, the qubit is readable when one of ``X_i, Z_i, Y_i`` is in the effect
 group ``G``; ``G`` is abelian, so at most one of the three is. Then ``k*`` is
 that Pauli's minimal parity weight. Errors: bootstrap over circuits.
@@ -65,6 +66,57 @@ def boot(num: np.ndarray, den: np.ndarray, rng: np.random.Generator) -> tuple:
         idx = rng.integers(0, len(num), (N_BOOT, len(num)))
         b = num[idx].sum(1) / den[idx].sum(1)
     return mean, np.nanstd(b, axis=0)
+
+
+def freeze_figure(rng: np.random.Generator) -> None:
+    """``kstar_freeze.png``: ``k*(p)`` on a linear axis, against N and T."""
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 4.6), sharey=True)
+    sizes = load()
+    depths = load(N_DEPTH)
+    blues = [plt.get_cmap("Blues")(v) for v in np.linspace(0.45, 0.95, len(sizes))]
+    reds = [plt.get_cmap("Reds")(v) for v in np.linspace(0.4, 0.95, len(depths))]
+    for ax, runs, cols, kind in ((a, sizes, blues, "N"), (b, depths, reds, "T")):
+        for (key, d), col in zip(runs.items(), cols, strict=True):
+            ps = np.array(d["p"])
+            cnt, ksum, _ = per_circuit(d["w"])
+            ks, ke = boot(ksum, cnt, rng)
+            good = np.isfinite(ks) & (cnt.sum(0) >= 10)
+            if kind == "N":
+                lab = f"N = {key}"
+            else:
+                r = key // N_DEPTH
+                lab = "T = N" if r == 1 else f"T = {r}N"
+            ax.errorbar(ps[good], ks[good], ke[good], marker="o", color=col,
+                        label=lab, **STYLE)  # fmt: skip
+        ax.axhspan(2, 4, color="0.92", zorder=0)
+        ax.axhline(2, color="#238b45", lw=1.5, ls="-", zorder=1)
+        ax.text(
+            0.99,
+            2.08,
+            "k = 2: order-2 QELM decoder",
+            color="#238b45",
+            ha="right",
+            fontsize=9,
+            transform=ax.get_yaxis_transform(),
+        )
+        ax.axvline(P_C, color="0.4", ls="--", lw=0.9)
+        ax.axvline(0.3, color="0.4", ls=":", lw=0.9)
+        ax.text(P_C + 0.01, 7.6, "$p_c$", fontsize=9, color="0.3")
+        ax.text(0.31, 7.6, r"$p = 0.3$ ($\xi \approx 3.7$)", fontsize=9, color="0.3")
+        ax.set_xlim(-0.02, 0.92)
+        ax.set_ylim(0, 8)
+        ax.set_xlabel("measurement rate $p$", fontsize=11)
+        ax.legend(fontsize=9, frameon=False, loc="upper right",
+                  bbox_to_anchor=(1, 0.93))  # fmt: skip
+    a.set_ylabel(r"$k^*$: fewest record bits that read $X_i$, $Z_i$ or $Y_i$",
+                 fontsize=10.5)  # fmt: skip
+    a.set_title("(a) against N, T = 2N", fontsize=11)
+    b.set_title(f"(b) against depth T, N = {N_DEPTH}", fontsize=11)
+    fig.suptitle("Clifford QELM, final Z readout: decoder mass $k^*$ (mean over "
+                 "readable sites; grey band: 2 to 4)", fontsize=12)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(OUT / "kstar_freeze.png", dpi=300, bbox_inches="tight")
+    plt.close(fig)
 
 
 def main() -> None:
@@ -154,6 +206,7 @@ def main() -> None:
     fig.savefig(OUT / "kstar.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
     (OUT / "kstar.json").write_text(json.dumps(summary, indent=1))
+    freeze_figure(rng)
     for n, s in summary["sizes"].items():
         print(n, [f"{v:.3f}" for v in s["P_readable"]])
         print(" ", [f"{v:.2f}" for v in s["k_star"]])
