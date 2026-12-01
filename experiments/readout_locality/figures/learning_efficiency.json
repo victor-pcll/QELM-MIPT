@@ -1,0 +1,31 @@
+{
+  "file": "learning_efficiency.png",
+  "observable": "eta = R2_flat(inf) / R2_max, R2_max = (2^N - 1)/(4^N - 1)",
+  "sizes": [
+    16,
+    32,
+    64,
+    128
+  ],
+  "T": "2N",
+  "p_c": 0.16002079668290128,
+  "p_c_err": 0.0011039999999999939,
+  "nu": 1.3576519719129028,
+  "nu_err": 0.04320000000000013,
+  "Q_min": 2.0098892285849272,
+  "Q_contour": 2.6128559971604055,
+  "literature": [
+    "Gullans & Huse, PRL 2020\n(entropy of a reference qubit)",
+    0.1598,
+    0.0005,
+    1.3,
+    0.05
+  ],
+  "record": "mid-circuit bits only (no final readout)",
+  "points_per_N": {
+    "16": 23,
+    "32": 22,
+    "64": 15,
+    "128": 11
+  }
+}
