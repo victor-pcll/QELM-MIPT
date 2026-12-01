@@ -36,8 +36,8 @@ the group of the effect (`weight_spectrum.group_weight_spectrum`, N <= 30).
 | --- | --- | --- |
 | Clifford, `W_k` | 8, 12, 16, 20, 24 | 2000 (1000 at N = 24) |
 | Haar, `W_k` | 6, 8, 10 | 1000, 1000, 300 |
-| Clifford, `k(ell)` | 16, 24, 32, 64, 128, 256 | 1000, 1000, 1000, 500, 300, 300 (N = 256: 107 values of p, 0 to 1) |
-| Haar, `k(ell)` | 6, 8 | 1000 |
+| Clifford, `k(ell)` | 6 to 12, 16, 24, 32, 64, 128, 256 | 1000 (N <= 32), 500, 300, 300; p from 0 to 1 (45 values, 107 at N = 256) |
+| Haar, `k(ell)` | 6, 8, 10 | 1000, 1000, 150 (N = 10: 300 at p = 0) |
 
 p in {0.02, 0.05, 0.08, 0.10, 0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.22,
 0.25, 0.30, 0.35, 0.40, 0.50, 0.70, 0.90}; p_c = 0.1606 (Clifford) and 0.168
@@ -116,6 +116,25 @@ p ≈ 0.47 the tail from ell = 5 has fewer than 3 points, so the fit starts at
 ell = 3 (open squares); past p ≈ 0.63 xi is below one site and nothing is left
 to fit.
 
+**xi(p) without a fit window (`xi_tail.png`, `xi_tail.py`).** The window fit
+above works only for p_c < p < 0.5. A moment of the tail gives xi at every p
+and N with one rule: average `rho` over circuits and over the pairs
+(ell, ell + 1), take `w = ell^2 rho` on the lengths ell >= 3 up to N/2, let
+`m` be the mean distance into that tail, and set `xi = 2 / ln(1 + 2/m)`. If
+`rho ~ ell^-2 exp(-ell / xi)`, this is exactly the xi of the ansatz. xi is
+drawn while the tail weight is above 3 standard errors and its bootstrap
+error is below 30 %.
+- Clifford, N = 16 to 256, p from 0 to 1 (45 values of p for N <= 128, 107 at
+  N = 256). It agrees with the window fit at N = 256 (15.6 against 12.9 at
+  p = 0.20, 5.9 against 5.3 at 0.25, 3.7 against 3.5 at 0.30) and goes on to
+  p ≈ 0.85, where xi ≈ 0.5 site. At p = 1 the tail is empty (xi = 0).
+- Below p_c, xi ≈ 0.27 N (no cutoff). The last crossing of `xi / N` between
+  consecutive sizes is at p = 0.219, 0.188, 0.172, 0.164, 0.160 (16/24 to
+  128/256), converging to p_c = 0.1606.
+- Haar is limited to N <= 10 (ell <= 5). Without the pair average, Haar and
+  Clifford give the same xi at N = 8 and N = 10 at every p: at these sizes the
+  tail is set by the box, and no asymptotic xi can be measured for Haar.
+
 **k\* in the record (`kstar.png`, `kstar.py`, `kstar_figure.py`).** Circuit
 of #386 (final Z readout, T = 2N). For an input Pauli `P_i` on one site,
 `k* = w(P_i)`, the fewest record bits whose parity reads it
@@ -158,6 +177,7 @@ one generator, not for the elements of the group.
     uv run python experiments/weight_spectrum/run.py --intervals --model clifford --n 128
     uv run python experiments/weight_spectrum/figures.py
     uv run python experiments/weight_spectrum/lengths.py
+    uv run python experiments/weight_spectrum/xi_tail.py
     uv run python experiments/weight_spectrum/kstar.py --n 10 --circuits 300
     uv run python experiments/weight_spectrum/kstar_figure.py
     uv run python experiments/weight_spectrum/mass.py --n 64 --samples 200 --ell-max 32
