@@ -475,3 +475,26 @@ Tests (`tests/test_injected_qubit.py`):
 - `k* < ∞`, `≤ 1` and `≤ 2` match GF(2) membership and alive pairs;
 - a circuit without measurement learns nothing;
 - `injection.py` is reproducible.
+
+# Learnability transition of the QELM `R²(∞)` (mid-circuit record only)
+
+Same circuit as #346 (periodic Clifford brickwork, `Z` measurements,
+`T = 2N`), but read through the QELM: record = mid-circuit bits only,
+population `R²` of the full record with the flat prior on all `4^N − 1` Pauli
+strings. In Clifford `R²_flat(∞) = (|G_mid| − 1)/(4^N − 1)` with
+`dim G_mid = rank[B; A] − rank A` over GF(2), and the order parameter is the
+number of input bits the QELM cannot learn,
+
+    Δ = N − log2[1 + (4^N − 1) R²_flat(∞)] = N − dim G_mid,
+
+the entropy left in the system started from `I/2^N` (Gullans–Huse
+purification), here as a learnability of the input.
+
+![learnability](figures/learnability_transition.png)
+
+`N = 16, 32, 64, 128` (2000, 1000, 400, 100 circuits), 23 values of `p`. The
+curves cross and collapse at `p_c = 0.1616 ± 0.0012`, `ν = 1.32 ± 0.04`
+(`Q_min = 2.2`, error bars from the `1.3 Q_min` region), compatible with
+Gullans & Huse (`0.1598 ± 0.0005`, `1.30 ± 0.05`). Scripts `learnability.py`
+and `plot_learnability.py`; tests in `tests/test_learnability.py`
+(`dim G_mid` against the enumerated group).

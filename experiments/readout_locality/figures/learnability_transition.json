@@ -1,0 +1,31 @@
+{
+  "file": "learnability_transition.png",
+  "observable": "Delta = N - log2(1 + (4^N - 1) R2_flat(inf))",
+  "sizes": [
+    16,
+    32,
+    64,
+    128
+  ],
+  "T": "2N",
+  "p_c": 0.16161825292527002,
+  "p_c_err": 0.0011999999999999927,
+  "nu": 1.3235322811155206,
+  "nu_err": 0.040320000000000134,
+  "Q_min": 2.2437309956695004,
+  "Q_contour": 2.9168502943703505,
+  "literature": [
+    "Gullans & Huse, PRL 2020\n(entropy of a reference qubit)",
+    0.1598,
+    0.0005,
+    1.3,
+    0.05
+  ],
+  "record": "mid-circuit bits only (no final readout)",
+  "points_per_N": {
+    "16": 23,
+    "32": 20,
+    "64": 14,
+    "128": 11
+  }
+}
