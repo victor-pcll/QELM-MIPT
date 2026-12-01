@@ -1959,3 +1959,25 @@ uv run python fig_trace_pi.py figures/haar_dense_data.json figures
 uv run python fig_overlap.py figures/haar_dense_data.json figures/sk_profile_data.json figures
 uv run python fig_priors.py figures
 ```
+
+## Run the record contrast and eta_2 (issue #406)
+
+[`record_contrast/`](record_contrast/README.md): Born-averaged relative
+contrast `Var_x Pr(m|x) / E_x[Pr(m|x)]^2` of the records for 2-design and
+product Bloch inputs, Haar and Clifford, no final readout, `T = 2N` and `4N`.
+
+```bash
+export OMP_NUM_THREADS=1
+R="uv run python experiments/record_contrast/run.py --out outputs/record_contrast"
+$R --model clifford --n 8 --samples 600 --seed 11      # N = 12, 16, 20 alike
+$R --model clifford --n 64 --samples 200 --seed 16 --max-rank 0   # design only
+$R --model haar --n 10 --samples 250 --seed 3          # about 15 minutes, 4 cores
+$R --model haar --n 12 --samples 24 --seed 4 --p 0.1 0.125 0.15 0.175 0.2 0.225 0.25
+uv run python experiments/record_contrast/eta_check.py --out outputs/record_contrast
+uv run python experiments/record_contrast/figures.py \
+    --runs outputs/record_contrast --out outputs/record_contrast
+```
+
+`--max-rank r` skips the product contrasts of Clifford groups of rank above
+`r` (their `2^r` elements are enumerated). Haar `N = 12` costs about 30 s per
+sample (the evolution of the `4096 x 4096` Kraus operator).

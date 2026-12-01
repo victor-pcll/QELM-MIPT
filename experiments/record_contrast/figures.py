@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Figure of the record contrast: does eta_2 cross in Haar and in Clifford?
 
-Reads the JSON files of ``run.py`` (``<model>_N*.json``) and of
+Reads the JSON files of ``run.py`` (``<model>_N*.json``, searched
+recursively and pooled by ``N``) and of
 ``eta_check.py`` (``eta_check.json``) from ``--runs`` and writes
 ``record_contrast.png`` and ``record_contrast.json`` (the plotted values) in
 ``--out``. Six panels, ``T = 4N``:
@@ -41,10 +42,25 @@ P_C = {"haar": (0.163, "Δ crossing, T=4N (#378)"), "clifford": (0.16, "flat R²
 
 
 def load(runs: Path, model: str) -> dict[int, dict[str, Any]]:
-    out = {}
-    for f in sorted(runs.glob(f"{model}_N*.json")):
+    """Runs of ``model`` under ``runs`` (recursively), merged by ``N``.
+
+    Several files of the same ``N`` (different seeds) are pooled: their
+    samples are concatenated ``p`` by ``p``.
+    """
+    out: dict[int, dict[str, Any]] = {}
+    for f in sorted(runs.rglob(f"{model}_N*.json")):
         d = json.loads(f.read_text())
-        out[int(d["N"])] = d
+        n = int(d["N"])
+        if n not in out:
+            out[n] = d
+            continue
+        base = out[n]
+        for p in d["p"]:
+            if str(p) in base["samples"]:
+                base["samples"][str(p)] += d["samples"][str(p)]
+            else:
+                base["samples"][str(p)] = d["samples"][str(p)]
+                base["p"] = sorted([*base["p"], p])
     return dict(sorted(out.items()))
 
 
@@ -174,7 +190,7 @@ def main() -> None:
     ax.set_ylabel(r"crossing $p_\times$ of $\eta_2$")
     ax.set_title("(f) Pairwise crossings of η₂ (2-design)")
     ax.set_xlim(left=0)
-    ax.legend(fontsize=8, loc="lower right")
+    ax.legend(fontsize=8, loc="upper left")
     style_axes(axes)
     args.out.mkdir(parents=True, exist_ok=True)
     fig.savefig(args.out / "record_contrast.png", dpi=150)
