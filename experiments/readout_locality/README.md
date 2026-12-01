@@ -543,7 +543,10 @@ no readout legs, and gates with no record in their future are traced out,
 since they contract to the identity). A max-flow gives `C` for any `N`.
 Against the exact span at `N = 3` to 6 (same masks), `D = 2^C` on 99% of the
 circuits, otherwise `0.75·2^C ≤ D < 2^C`; the mean `R²` is biased up by at
-most 1.3%. Only the flat prior is accessible this way (iid needs the
+most 1.3%. At `N = 7` (`haar_rank_exact.py`, rank alone, 24
+circuits × 12 values of `p`, up to 9 min and 6 GB per task) the exact rank
+equals `2^C` on all 288 cases. Beyond, the exact rank is out of reach near
+the transition (`N = 8`: `D ≈ 10^4` vectors of size `4^8`). Only the flat prior is accessible this way (iid needs the
 projector on the span).
 
 ![haar large N](figures/learnability_haar_large_n.png)
@@ -561,9 +564,11 @@ projector on the span).
   1 bit), not by the bulk of the circuit: without the final readout the Haar
   `R²(∞)` carries no signature of the transition at large `N`.
 
-    for n in 3 4 5 6 8 12 16 24 32 48 64 96 128; do
+    for n in 3 4 5 6 7 8 12 16 24 32 48 64 96 128; do
       OMP_NUM_THREADS=1 uv run python experiments/readout_locality/learnability_haar_mincut.py --n $n --out outputs/order2
     done
+    OMP_NUM_THREADS=1 uv run python experiments/readout_locality/haar_rank_exact.py --n 7 --circuits 24 --workers 3 \
+      --p 0.05 0.08 0.1 0.12 0.14 0.16 0.18 0.2 0.25 0.3 0.4 0.5 --out outputs/order2
     uv run python experiments/readout_locality/plot_learnability_haar_mincut.py --data outputs/order2
 
 **Order infinity against order 2** (`learnability_order2.py`,
