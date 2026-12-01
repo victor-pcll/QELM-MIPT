@@ -172,6 +172,13 @@ circuits; depth scan T = N, 2N, 4N, 8N at N = 8 (400 circuits).
   p = 0.3 for T = N to 8N). Below p_c it grows with T (2.9, 3.4, 5.4, 6.7 at
   p = 0.1). The space-time picture `k* ~ p xi T` holds in the volume-law
   phase, not in the area-law phase.
+- Mid-circuit bits only (`kstar.py --no-final`, `kstar_freeze.png`;
+  `min_parity_weights(final=False)` seeds the table with the identity only,
+  checked against brute force). At p = 0 nothing is readable. `k*` rises
+  from 1.2 at p = 0.05 to a maximum of about 3 near p = 0.25 to 0.3, then
+  falls to 1.4 at p = 0.9; it is below 2 only for p < 0.12 and p > 0.55. For
+  p >= 0.35 it does not depend on N or on T (2.8 at p = 0.35 for T = 2N to
+  8N); below, it grows with T (1.3, 1.6, 2.8, 4.3 at p = 0.1 for T = N to 8N).
 
 **Mass of a generator (`mass.png`, `mass.py`, `mass_figure.py`).** For an
 interval A of ell sites, the elements of the effect group supported in A

@@ -10,6 +10,9 @@ P_i}`` (:func:`QELM.evaluation.readout_locality.min_parity_weights`, ``N <=
 mask numbers are drawn once per circuit and shared by every ``p`` (nested
 masks ``u < p``), with the seeds of ``readout_locality/run.py``.
 
+With ``--no-final`` the record holds only the mid-circuit bits (no final
+readout), file ``runs/kstar_N<N>[_T<T>]_nofinal.json``.
+
 Writes ``runs/kstar_N<N>.json``: ``w[c][j][s][i]`` for circuit ``c``,
 ``p_j``, Pauli ``s`` (0 X, 1 Z, 2 Y) and site ``i``; ``-1`` = not readable.
 
@@ -53,13 +56,13 @@ def single_site(w: np.ndarray, n: int) -> np.ndarray:
     return out
 
 
-def one_circuit(args: tuple[int, int, list[float], int, int]) -> list:
-    n, depth, ps, seed, index = args
+def one_circuit(args: tuple[int, int, list[float], int, int, bool]) -> list:
+    n, depth, ps, seed, index, final = args
     rng = np.random.default_rng((seed, n, index, 378))
     gates = draw_circuit(n, depth, rng)
     u = rng.random((depth, n))
     return [
-        single_site(rl.min_parity_weights(with_mask(gates, u, p)), n).tolist()
+        single_site(rl.min_parity_weights(with_mask(gates, u, p), final), n).tolist()
         for p in ps
     ]
 
@@ -73,14 +76,20 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     ap.add_argument("--out", type=Path, default=HERE / "runs")
+    ap.add_argument(
+        "--no-final",
+        action="store_true",
+        help="mid-circuit bits only (no final Z readout in the record)",
+    )
     args = ap.parse_args(argv)
     n, depth = args.n, args.depth or 2 * args.n
     t0 = time.time()
-    jobs = [(n, depth, list(args.p), args.seed, c) for c in range(args.circuits)]
+    final = not args.no_final
+    jobs = [(n, depth, list(args.p), args.seed, c, final) for c in range(args.circuits)]
     with ProcessPoolExecutor(args.workers) as pool:
         w = list(pool.map(one_circuit, jobs))
     args.out.mkdir(parents=True, exist_ok=True)
-    tag = "" if depth == 2 * n else f"_T{depth}"
+    tag = ("" if depth == 2 * n else f"_T{depth}") + ("" if final else "_nofinal")
     (args.out / f"kstar_N{n}{tag}.json").write_text(
         json.dumps(
             {
@@ -89,10 +98,11 @@ def main(argv: list[str] | None = None) -> None:
                 "circuits": args.circuits,
                 "p": list(args.p),
                 "seed": args.seed,
+                "final_readout": final,
                 "circuit": "periodic Clifford brickwork of #337, Z measurement "
                 "with probability p after every step (nested masks u < p), "
-                "final Z readout; w = fewest record bits whose parity reads "
-                "X_i, Z_i, Y_i (-1: not readable)",
+                "final Z readout unless final_readout is false; w = fewest "
+                "record bits whose parity reads X_i, Z_i, Y_i (-1: not readable)",
                 "w": w,
             }
         )

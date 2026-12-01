@@ -89,6 +89,29 @@ def test_dp_matches_brute_force_over_alive_sets(n: int, p: float) -> None:
     assert w[(0,) * n] == 0
 
 
+@pytest.mark.parametrize(("n", "p"), [(4, 0.0), (4, 0.4), (6, 0.3)])
+def test_dp_without_final_readout_matches_brute_force(n: int, p: float) -> None:
+    c = circuit(n, p, 5)
+    w = rl.min_parity_weights(c, final=False)
+    a, b = rl.parity_linear_maps(c)
+    nb = a.shape[1]
+    # Final bits are the last N columns; force them to 0.
+    fix = np.zeros((n, nb), dtype=bool)
+    fix[np.arange(n), nb - n + np.arange(n)] = True
+    basis = rl.nullspace_gf2(np.concatenate([a, fix])).astype(np.int64)
+    assert basis.shape[0] <= 18
+    best = np.full((4,) * n, rl.INF, dtype=np.int64)
+    for bits in itertools.product([0, 1], repeat=basis.shape[0]):
+        s = (np.array(bits) @ basis) % 2 if basis.shape[0] else np.zeros(nb, int)
+        img = (b.astype(np.int64) @ s) % 2
+        code = tuple((img[:n] + 2 * img[n:]).tolist())
+        best[code] = min(best[code], int(s.sum()))
+    np.testing.assert_array_equal(w, best)
+    assert np.all(w >= rl.min_parity_weights(c))
+    if p == 0.0:  # no mid-circuit bit: only the identity is read
+        assert (w < rl.INF).sum() == 1
+
+
 @pytest.mark.parametrize("p", [0.0, 0.15, 0.4])
 def test_dp_matches_clifford_masks(p: float) -> None:
     n = 6

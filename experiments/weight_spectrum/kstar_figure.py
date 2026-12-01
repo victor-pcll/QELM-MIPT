@@ -34,7 +34,7 @@ FIXED_P = {0.0: "#08306b", 0.05: "#4292c6", 0.175: "k", 0.35: "#ef3b2c",
            0.9: "#99000d"}  # fmt: skip
 
 
-def load(n_depth: int | None = None) -> dict[int, dict[str, Any]]:
+def load(n_depth: int | None = None, final: bool = True) -> dict[int, dict[str, Any]]:
     """``{N: {"p", "w"}}`` at ``T = 2N``, or ``{T: ...}`` at ``N = n_depth``.
 
     ``w`` has shape ``(circuits, n_p, 3, N)``, ``-1`` = unreadable.
@@ -42,6 +42,8 @@ def load(n_depth: int | None = None) -> dict[int, dict[str, Any]]:
     out = {}
     for path in sorted(RUNS.glob("kstar_N*.json")):
         d = json.loads(path.read_text())
+        if d.get("final_readout", True) != final:
+            continue
         if n_depth is None and d["depth"] == 2 * d["n"]:
             out[d["n"]] = {"p": d["p"], "w": np.array(d["w"])}
         elif n_depth is not None and d["n"] == n_depth:
@@ -69,11 +71,14 @@ def boot(num: np.ndarray, den: np.ndarray, rng: np.random.Generator) -> tuple:
 
 
 def freeze_figure(rng: np.random.Generator) -> None:
-    """``kstar_freeze.png``: ``k*(p)`` against N, inset against T."""
+    """``kstar_freeze.png``: ``k*(p)`` against N, inset against T.
+
+    Record of the mid-circuit bits only (``kstar.py --no-final``).
+    """
     fig, ax = plt.subplots(figsize=(7.5, 5))
     ins = ax.inset_axes((0.55, 0.52, 0.42, 0.42))
-    sizes = load()
-    depths = load(N_DEPTH)
+    sizes = load(final=False)
+    depths = load(N_DEPTH, final=False)
     blues = [plt.get_cmap("Blues")(v) for v in np.linspace(0.45, 0.95, len(sizes))]
     reds = [plt.get_cmap("Reds")(v) for v in np.linspace(0.4, 0.95, len(depths))]
     for a, runs, cols, kind in ((ax, sizes, blues, "N"), (ins, depths, reds, "T")):
@@ -102,8 +107,9 @@ def freeze_figure(rng: np.random.Generator) -> None:
     ins.set_title(f"against depth, N = {N_DEPTH}", fontsize=9)
     ins.tick_params(labelsize=7.5)
     ins.legend(fontsize=7, frameon=False, loc="upper right")
-    ax.set_title("Clifford QELM, final Z readout, T = 2N: fewest record bits "
-                 "that read one input Pauli", fontsize=10.5)  # fmt: skip
+    ax.set_title("Clifford QELM, mid-circuit measurements only (no final "
+                 "readout), T = 2N:\nfewest record bits that read one input Pauli",
+                 fontsize=10.5)  # fmt: skip
     fig.tight_layout()
     fig.savefig(OUT / "kstar_freeze.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
