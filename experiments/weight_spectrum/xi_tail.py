@@ -53,7 +53,7 @@ RATIO = 4
 ELL_0 = 3  # first length of the tail
 N_BOOT = 300
 MAX_REL = 0.3  # points with a bootstrap error above 30 % are not drawn
-STYLE = {"ms": 3.2, "lw": 1.1, "elinewidth": 0.8, "capsize": 0}
+STYLE: dict[str, Any] = {"ms": 3.2, "lw": 1.1, "elinewidth": 0.8, "capsize": 0}
 
 
 def load(model: str) -> dict[int, dict[float, np.ndarray]]:
