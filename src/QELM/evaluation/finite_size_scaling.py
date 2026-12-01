@@ -373,3 +373,70 @@ def fit_collapse(
         p_c_err=float(np.std(arr[:, 0])) if boot else float("nan"),
         nu_err=float(np.std(arr[:, 1])) if boot else float("nan"),
     )
+
+
+@dataclass(frozen=True)
+class QualityRegion:
+    """Region ``Q <= factor * Q_min`` of a quality map on a ``(p_c, nu)`` grid.
+
+    ``p_c_half`` and ``nu_half`` are the projected half-widths (the error
+    bars of Zabalo et al., PRB 101, 060301(R), 2020). ``touches_edge`` says
+    that the region reaches the border of the grid, so the half-widths are
+    only lower bounds. ``islands`` counts the connected pieces of the region
+    (8-neighbour connectivity) that hold at least ``min_fraction`` of its grid
+    points: more than one means that the collapse does not single out one
+    pair. Smaller pieces are single points next to the main valley, from the
+    jagged ``Q`` of a piecewise-linear interpolation, and are not counted.
+    """
+
+    p_c_half: float
+    nu_half: float
+    touches_edge: bool
+    islands: int
+
+
+def quality_region(
+    p_cs: np.ndarray,
+    nus: np.ndarray,
+    q: np.ndarray,
+    q_min: float,
+    factor: float = 1.3,
+    min_fraction: float = 0.05,
+) -> QualityRegion:
+    """Describe the region ``q <= factor * q_min``, ``q[i, j] = Q(p_cs[i], nus[j])``."""
+    q = np.asarray(q, dtype=float)
+    if q.shape != (len(p_cs), len(nus)):
+        raise ValueError("q must have shape (len(p_cs), len(nus)).")
+    mask = q <= factor * q_min
+    if not mask.any():
+        return QualityRegion(0.0, 0.0, False, 0)
+    ii, jj = np.nonzero(mask)
+    edge = bool(
+        mask[0, :].any() or mask[-1, :].any() or mask[:, 0].any() or mask[:, -1].any()
+    )
+    # Connected components by flood fill (no extra dependency).
+    seen = np.zeros_like(mask)
+    islands = 0
+    steps = [(da, db) for da in (-1, 0, 1) for db in (-1, 0, 1) if da or db]
+    for start in zip(ii, jj, strict=True):
+        if seen[start]:
+            continue
+        size = 0
+        stack = [start]
+        seen[start] = True
+        while stack:
+            a, b = stack.pop()
+            size += 1
+            for da, db in steps:
+                x, y = a + da, b + db
+                inside = 0 <= x < mask.shape[0] and 0 <= y < mask.shape[1]
+                if inside and mask[x, y] and not seen[x, y]:
+                    seen[x, y] = True
+                    stack.append((x, y))
+        islands += size >= min_fraction * len(ii)
+    return QualityRegion(
+        p_c_half=float(np.ptp(np.asarray(p_cs)[ii]) / 2),
+        nu_half=float(np.ptp(np.asarray(nus)[jj]) / 2),
+        touches_edge=edge,
+        islands=islands,
+    )
