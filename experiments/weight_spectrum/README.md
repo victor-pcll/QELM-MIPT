@@ -135,6 +135,25 @@ error is below 30 %.
   Clifford give the same xi at N = 8 and N = 10 at every p: at these sizes the
   tail is set by the box, and no asymptotic xi can be measured for Haar.
 
+**Mass, length and the decoder (`bridge.png`, `bridge.py`).** One figure from
+the runs above.
+- (a) The mass of an element of length ell is `2 + 3/4 (ell - 2)` at every p:
+  being heavy means being long.
+- (b) Mean mass of a generator, `sum rho(ell) k(ell) / sum rho(ell)`. Above
+  p_c it is bounded and does not depend on N (2.2 at p = 0.3, 1.4 at
+  p = 0.9; the floor is 1, one-site generators), below `3/4 xi` up to
+  p ≈ 0.35. Below p_c it grows with N, but slowly (7.1, 9.2, 11.7 at p = 0.05
+  for N = 64, 128, 256), not like `3/4 N`.
+- (c) Below p_c the number of generators longer than N/4 in the whole system
+  is about 5 at every N: only a handful span the box. The volume law is the
+  missing generators (the purified fraction `sum rho` is 0.55 at p = 0.05),
+  not long ones.
+- (d) The decoder mass `k*` (fewest record bits, final Z readout, N = 8) is
+  not the generator mass: it counts bits in space-time, needs a final readout,
+  and in the volume law it grows with T, not with N. Above p ≈ 0.3 both are
+  O(1) and independent of N (and `k*` of T), with `k*` above the generator
+  mass (3.1 against 2.2 at p = 0.3) and equal to it at p = 0.9 (1.4).
+
 **k\* in the record (`kstar.png`, `kstar.py`, `kstar_figure.py`).** Circuit
 of #386 (final Z readout, T = 2N). For an input Pauli `P_i` on one site,
 `k* = w(P_i)`, the fewest record bits whose parity reads it
@@ -182,6 +201,7 @@ one generator, not for the elements of the group.
     uv run python experiments/weight_spectrum/kstar_figure.py
     uv run python experiments/weight_spectrum/mass.py --n 64 --samples 200 --ell-max 32
     uv run python experiments/weight_spectrum/mass_figure.py
+    uv run python experiments/weight_spectrum/bridge.py
 
 The runs (`runs/`, 116 MB) are not in git; they are in the project files
 under `weight-spectrum-392/runs/`.
