@@ -498,3 +498,12 @@ curves cross and collapse at `p_c = 0.1616 ± 0.0012`, `ν = 1.32 ± 0.04`
 Gullans & Huse (`0.1598 ± 0.0005`, `1.30 ± 0.05`). Scripts `learnability.py`
 and `plot_learnability.py`; tests in `tests/test_learnability.py`
 (`dim G_mid` against the enumerated group).
+
+The same data as a learning efficiency in `[0, 1]`:
+`η = R²_flat(∞) / R²_max = (2^(N−Δ) − 1)/(2^N − 1) ≈ 2^(−Δ)`, with
+`R²_max = (2^N − 1)/(4^N − 1)` the value reached when the record learns a
+full stabilizer group of the input. `η → 0` below `p_c` and `→ 1` above;
+the sizes cross and collapse at `p_c = 0.1600 ± 0.0011`, `ν = 1.36 ± 0.04`
+(`Q_min = 2.0`; `plot_learnability.py --observable eta`).
+
+![efficiency](figures/learning_efficiency.png)

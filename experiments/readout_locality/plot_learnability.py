@@ -46,21 +46,65 @@ from QELM.evaluation.finite_size_scaling import Curve  # noqa: E402
 YLABEL = r"$\Delta = N - \log_2[1 + (4^N - 1)\,R^2_{\rm flat}(\infty)]$"
 
 
-def load(data: Path) -> dict[int, Curve]:
-    """``{N: (p, mean Delta, SEM)}``; points with ``Delta > 2 SEM`` only (deep in
-    the pure phase almost every circuit gives 0 and the log axis is empty)."""
+ETA_LABEL = r"$\eta = R^2_{\rm flat}(\infty)\,/\,R^2_{\max}$"
+
+
+def load(data: Path, observable: str = "delta") -> dict[int, Curve]:
+    """``{N: (p, mean, SEM)}`` of ``Delta`` or of the learning efficiency
+    ``eta = R^2_flat(inf) / R^2_max = (2^(N - Delta) - 1) / (2^N - 1)``.
+
+    ``Delta``: points with ``Delta > 2 SEM`` only (deep in the pure phase
+    almost every circuit gives 0 and the log axis is empty). ``eta``: points
+    where not every circuit gives the same value.
+    """
     out: dict[int, Curve] = {}
     for f in data.glob("learnability_N*.npz"):
         n = int(re.findall(r"N(\d+)", f.name)[0])
         d = np.load(f)
         x = d["delta"].astype(float)
+        if observable == "eta":
+            x = (2.0 ** (n - x) - 1) / (2.0**n - 1)
         y, e = x.mean(0), x.std(0, ddof=1) / np.sqrt(x.shape[0])
-        keep = (e > 0) & (y > 2 * e)
+        keep = (e > 0) & (y > 2 * e) if observable == "delta" else e > 0
         out[n] = (d["p"][keep], y[keep], e[keep])
     return dict(sorted(out.items()))
 
 
-def figure(curves: dict[int, Curve], row: dict[str, Any], out: Path) -> dict[str, Any]:
+def eta_crossing_panel(
+    ax: Any, curves: dict[int, Curve], pc: float, dpc: float
+) -> None:
+    """(a) ``eta(p)`` per size on a linear axis, the band and a zoom."""
+    sizes = sorted(curves)
+    ins = ax.inset_axes([0.07, 0.56, 0.31, 0.38])
+    lo, hi = pc - 0.02, pc + 0.02
+    zoom = []
+    for col, n in zip(cm.blues(len(sizes)), sizes, strict=True):
+        p, y, e = curves[n]
+        ax.errorbar(p, y, yerr=e, fmt="o-", color=col, **cm.STYLE)
+        m = (p >= lo) & (p <= hi)
+        ins.errorbar(p[m], y[m], yerr=e[m], fmt="o-", color=col, **cm.STYLE)
+        zoom.append(y[m])
+    for a in (ax, ins):
+        a.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
+        a.axvline(pc, color="0.35", lw=0.8, ls="--")
+    ys = np.concatenate(zoom)
+    pad = 0.08 * np.ptp(ys)
+    ins.set_xlim(lo, hi)
+    ins.set_ylim(ys.min() - pad, ys.max() + pad)
+    ins.set_title("zoom near $p_c$", fontsize=8, pad=2)
+    ins.tick_params(labelsize=7)
+    ax.set_ylim(-0.03, 1.03)
+    ax.set_xlabel("$p$")
+    ax.set_ylabel(ETA_LABEL)
+    ax.set_title(r"(a) $\eta$ vs $p$: the sizes cross at $p_c$", fontsize=10.5)
+
+
+def figure(
+    curves: dict[int, Curve],
+    row: dict[str, Any],
+    out: Path,
+    observable: str = "delta",
+) -> dict[str, Any]:
     """The three panels; returns the numbers shown."""
     pc, dpc, nu, dnu = row["p_c"], row["p_c_err_1.3"], row["nu"], row["nu_err_1.3"]
     qmin = row["S_min"]
@@ -69,17 +113,22 @@ def figure(curves: dict[int, Curve], row: dict[str, Any], out: Path) -> dict[str
     ratios = {"width_ratios": [1, 1, 1.12]}
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(16.5, 4.6), gridspec_kw=ratios)
 
-    cm.crossing_panel(a, curves, pc, dpc)
+    eta = observable == "eta"
+    if eta:
+        eta_crossing_panel(a, curves, pc, dpc)
+    else:
+        cm.crossing_panel(a, curves, pc, dpc)
 
     for col, n in zip(cols, sizes, strict=True):
         p, y, e = curves[n]
         b.errorbar((p - pc) * n ** (1 / nu), y, yerr=e, fmt="o-", color=col, **cm.STYLE)
     b.axvline(0, color="0.35", lw=0.8, ls="--")
-    b.set_yscale("log")
+    if not eta:
+        b.set_yscale("log")
     b.set_xlabel(
         rf"$x = (p - p_c)\,N^{{1/\nu}}$,  $p_c$ = {pc:.4f}, {cm.NU} = {nu:.2f}"
     )
-    b.set_ylabel(YLABEL)
+    b.set_ylabel(ETA_LABEL if eta else YLABEL)
     b.set_title(rf"(b) collapse at the optimum ($Q_{{min}}$ = {qmin:.1f})",
                 fontsize=10.5)  # fmt: skip
 
@@ -122,14 +171,23 @@ def figure(curves: dict[int, Curve], row: dict[str, Any], out: Path) -> dict[str
     ]
     fig.legend(handles, labels, loc="center left", bbox_to_anchor=(1.0, 0.5),
                frameon=False, fontsize=8.8, labelspacing=0.9)  # fmt: skip
-    fig.suptitle("Learnability transition of the QELM R²(∞), flat Pauli prior: "
-                 "periodic Clifford brickwork, Z measurements, T = 2N, "
-                 "mid-circuit record only", fontsize=12)  # fmt: skip
+    head = (
+        "Learning efficiency of the QELM, η = R²_flat(∞) / R²_max with "
+        "R²_max = (2^N − 1)/(4^N − 1)"
+        if eta
+        else "Learnability transition of the QELM R²(∞), flat Pauli prior"
+    )
+    fig.suptitle(f"{head}: periodic Clifford brickwork, Z measurements, "
+                 "T = 2N, mid-circuit record only", fontsize=12)  # fmt: skip
     fig.tight_layout()
-    path = out / "learnability_transition.png"
+    path = out / ("learning_efficiency.png" if eta else "learnability_transition.png")
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
-    obs = "Delta = N - log2(1 + (4^N - 1) R2_flat(inf))"
+    obs = (
+        "eta = R2_flat(inf) / R2_max, R2_max = (2^N - 1)/(4^N - 1)"
+        if eta
+        else "Delta = N - log2(1 + (4^N - 1) R2_flat(inf))"
+    )
     return {"file": path.name, "observable": obs,
             "sizes": sizes, "T": "2N", "p_c": pc, "p_c_err": dpc, "nu": nu,
             "nu_err": dnu, "Q_min": qmin, "Q_contour": FACTOR * qmin,
@@ -142,9 +200,10 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--out", type=Path, default=Path("experiments/readout_locality/figures")
     )
+    ap.add_argument("--observable", choices=["delta", "eta"], default="delta")
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
-    curves = load(args.data)
+    curves = load(args.data, args.observable)
     best = fit(curves, None, GRID)
     wp, wn, _ = region(curves, False, best)
     row: dict[str, Any] = {
@@ -155,14 +214,14 @@ def main(argv: list[str] | None = None) -> None:
         "nu_err_1.3": wn,
     }
     cm.YLABEL = YLABEL  # used by cm.crossing_panel
-    summary = figure(curves, row, args.out)
+    summary = figure(curves, row, args.out, args.observable)
     summary.update(
         {
             "record": "mid-circuit bits only (no final readout)",
             "points_per_N": {n: len(c[0]) for n, c in curves.items()},
         }
     )
-    (args.out / "learnability_transition.json").write_text(
+    (args.out / summary["file"]).with_suffix(".json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n"
     )
     print(json.dumps(summary, ensure_ascii=False))
