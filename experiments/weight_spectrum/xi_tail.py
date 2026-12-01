@@ -26,7 +26,7 @@ For small ``N`` (Haar, ``N <= 10``) there are at most two pairs beyond
 ``xi = 1 / ln(1 + 1 / m)``) and compares Haar and Clifford at equal ``N``.
 
 Writes ``figures/xi_tail.png``, ``figures/xi_tail_simple.png`` (Clifford
-N = 64, 128, 256 only, inset ``xi / N``) and ``figures/xi_tail.json``.
+N = 64 to 512 only, inset ``xi / N``) and ``figures/xi_tail.json``.
 
     uv run python experiments/weight_spectrum/xi_tail.py
 """
@@ -132,7 +132,7 @@ def crossings(curves: dict[int, dict]) -> list[dict[str, Any]]:
 
 
 def simple_figure(
-    big: dict[int, dict], sizes: tuple[int, ...] = (64, 128, 256)
+    big: dict[int, dict], sizes: tuple[int, ...] = (64, 128, 256, 512)
 ) -> None:
     """``xi_tail_simple.png``: Clifford ``xi(p)``, inset ``xi / N`` near p_c."""
     fig, ax = plt.subplots(figsize=(7.5, 5.2))
@@ -151,7 +151,7 @@ def simple_figure(
     for a in (ax, ins):
         a.axvline(pc, color="0.4", ls="--", lw=0.9)
     ax.set_yscale("log")
-    ax.set_ylim(0.3, 120)
+    ax.set_ylim(0.3, 250)
     ax.set_xlim(0, 1)
     ax.set_xticks(np.linspace(0, 1, 11))
     ax.set_xlabel("measurement rate $p$", fontsize=11)
@@ -209,7 +209,7 @@ def main() -> None:
         ax.set_xticks(np.linspace(0, 1, 11))
         ax.set_xlabel("measurement rate $p$", fontsize=11)
     a.set_yscale("log")
-    a.set_ylim(0.3, 120)
+    a.set_ylim(0.3, 250)
     a.set_ylabel(r"$\xi$ (sites)", fontsize=11)
     a.set_title(r"(a) Clifford: $\xi(p)$ from the tail $\ell \geq 3$", fontsize=11)
     a.legend(fontsize=8.5, frameon=False, loc="upper right", ncol=2)

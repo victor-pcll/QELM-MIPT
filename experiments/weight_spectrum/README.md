@@ -36,7 +36,7 @@ the group of the effect (`weight_spectrum.group_weight_spectrum`, N <= 30).
 | --- | --- | --- |
 | Clifford, `W_k` | 8, 12, 16, 20, 24 | 2000 (1000 at N = 24) |
 | Haar, `W_k` | 6, 8, 10 | 1000, 1000, 300 |
-| Clifford, `k(ell)` | 6 to 12, 16, 24, 32, 64, 128, 256 | 1000 (N <= 32), 500, 300, 300; p from 0 to 1 (45 values, 131 at N = 256) |
+| Clifford, `k(ell)` | 6 to 12, 16, 24, 32, 64, 128, 256, 512 | 1000 (N <= 32), 500, 300, 300, 200 (N = 512: 23 values of p, T = 4N only); p from 0 to 1 (45 values, 131 at N = 256) |
 | Haar, `k(ell)` | 6, 8, 10 | 1000, 1000, 150 (N = 10: 300 at p = 0) |
 
 p in {0.02, 0.05, 0.08, 0.10, 0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.22,
@@ -129,8 +129,9 @@ error is below 30 %.
   p = 0.20, 5.9 against 5.3 at 0.25, 3.7 against 3.5 at 0.30) and goes on to
   p ≈ 0.85, where xi ≈ 0.5 site. At p = 1 the tail is empty (xi = 0).
 - Below p_c, xi ≈ 0.27 N (no cutoff). The last crossing of `xi / N` between
-  consecutive sizes is at p = 0.219, 0.188, 0.172, 0.164, 0.160 (16/24 to
-  128/256), converging to p_c = 0.1606.
+  consecutive sizes is at p = 0.219, 0.188, 0.172, 0.164, 0.160, 0.160
+  (16/24 to 256/512), converging to p_c = 0.1606. N = 512: 200 circuits at
+  23 values of p (dense near p_c, 0.05 to 0.9).
 - Haar is limited to N <= 10 (ell <= 5). Without the pair average, Haar and
   Clifford give the same xi at N = 8 and N = 10 at every p: at these sizes the
   tail is set by the box, and no asymptotic xi can be measured for Haar.
