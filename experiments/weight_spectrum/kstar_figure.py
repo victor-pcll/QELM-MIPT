@@ -29,7 +29,7 @@ OUT = HERE / "figures"
 P_C = 0.1606
 N_BOOT = 400
 N_DEPTH = 8  # size of the depth scan
-STYLE = {"ms": 4, "lw": 1.2, "elinewidth": 0.8, "capsize": 0}
+STYLE: dict[str, Any] = {"ms": 4, "lw": 1.2, "elinewidth": 0.8, "capsize": 0}
 FIXED_P = {0.0: "#08306b", 0.05: "#4292c6", 0.175: "k", 0.35: "#ef3b2c",
            0.9: "#99000d"}  # fmt: skip
 
@@ -69,51 +69,41 @@ def boot(num: np.ndarray, den: np.ndarray, rng: np.random.Generator) -> tuple:
 
 
 def freeze_figure(rng: np.random.Generator) -> None:
-    """``kstar_freeze.png``: ``k*(p)`` on a linear axis, against N and T."""
-    fig, (a, b) = plt.subplots(1, 2, figsize=(12, 4.6), sharey=True)
+    """``kstar_freeze.png``: ``k*(p)`` against N, inset against T."""
+    fig, ax = plt.subplots(figsize=(7.5, 5))
+    ins = ax.inset_axes((0.55, 0.52, 0.42, 0.42))
     sizes = load()
     depths = load(N_DEPTH)
     blues = [plt.get_cmap("Blues")(v) for v in np.linspace(0.45, 0.95, len(sizes))]
     reds = [plt.get_cmap("Reds")(v) for v in np.linspace(0.4, 0.95, len(depths))]
-    for ax, runs, cols, kind in ((a, sizes, blues, "N"), (b, depths, reds, "T")):
+    for a, runs, cols, kind in ((ax, sizes, blues, "N"), (ins, depths, reds, "T")):
         for (key, d), col in zip(runs.items(), cols, strict=True):
             ps = np.array(d["p"])
             cnt, ksum, _ = per_circuit(d["w"])
             ks, ke = boot(ksum, cnt, rng)
             good = np.isfinite(ks) & (cnt.sum(0) >= 10)
             if kind == "N":
-                lab = f"N = {key}"
+                a.errorbar(ps[good], ks[good], ke[good], marker="o", color=col,
+                           label=f"N = {key}", **STYLE)  # fmt: skip
             else:
                 r = key // N_DEPTH
-                lab = "T = N" if r == 1 else f"T = {r}N"
-            ax.errorbar(ps[good], ks[good], ke[good], marker="o", color=col,
-                        label=lab, **STYLE)  # fmt: skip
-        ax.axhspan(2, 4, color="0.92", zorder=0)
-        ax.axhline(2, color="#238b45", lw=1.5, ls="-", zorder=1)
-        ax.text(
-            0.99,
-            2.08,
-            "k = 2: order-2 QELM decoder",
-            color="#238b45",
-            ha="right",
-            fontsize=9,
-            transform=ax.get_yaxis_transform(),
-        )
-        ax.axvline(P_C, color="0.4", ls="--", lw=0.9)
-        ax.axvline(0.3, color="0.4", ls=":", lw=0.9)
-        ax.text(P_C + 0.01, 7.6, "$p_c$", fontsize=9, color="0.3")
-        ax.text(0.31, 7.6, r"$p = 0.3$ ($\xi \approx 3.7$)", fontsize=9, color="0.3")
-        ax.set_xlim(-0.02, 0.92)
-        ax.set_ylim(0, 8)
-        ax.set_xlabel("measurement rate $p$", fontsize=11)
-        ax.legend(fontsize=9, frameon=False, loc="upper right",
-                  bbox_to_anchor=(1, 0.93))  # fmt: skip
-    a.set_ylabel(r"$k^*$: fewest record bits that read $X_i$, $Z_i$ or $Y_i$",
-                 fontsize=10.5)  # fmt: skip
-    a.set_title("(a) against N, T = 2N", fontsize=11)
-    b.set_title(f"(b) against depth T, N = {N_DEPTH}", fontsize=11)
-    fig.suptitle("Clifford QELM, final Z readout: decoder mass $k^*$ (mean over "
-                 "readable sites; grey band: 2 to 4)", fontsize=12)  # fmt: skip
+                a.plot(ps[good], ks[good], "o-", ms=2.5, lw=1, color=col,
+                       label="T = N" if r == 1 else f"T = {r}N")  # fmt: skip
+        a.axhline(2, color="#238b45", lw=1.4)
+        a.axvline(P_C, color="0.4", ls="--", lw=0.9)
+        a.set_xlim(-0.02, 0.92)
+        a.set_ylim(0, 7.5)
+    ax.text(0.9, 2.1, "k = 2 (order-2 QELM)", color="#238b45", ha="right",
+            fontsize=9)  # fmt: skip
+    ax.text(P_C + 0.01, 0.2, "$p_c$", fontsize=9, color="0.3")
+    ax.set_xlabel("measurement rate $p$", fontsize=11)
+    ax.set_ylabel(r"$k^*$ (record bits)", fontsize=11)
+    ax.legend(fontsize=9, frameon=False, loc="upper left")
+    ins.set_title(f"against depth, N = {N_DEPTH}", fontsize=9)
+    ins.tick_params(labelsize=7.5)
+    ins.legend(fontsize=7, frameon=False, loc="upper right")
+    ax.set_title("Clifford QELM, final Z readout, T = 2N: fewest record bits "
+                 "that read one input Pauli", fontsize=10.5)  # fmt: skip
     fig.tight_layout()
     fig.savefig(OUT / "kstar_freeze.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
