@@ -36,8 +36,8 @@ the group of the effect (`weight_spectrum.group_weight_spectrum`, N <= 30).
 | --- | --- | --- |
 | Clifford, `W_k` | 8, 12, 16, 20, 24 | 2000 (1000 at N = 24) |
 | Haar, `W_k` | 6, 8, 10 | 1000, 1000, 300 |
-| Clifford, `k(ell)` | 16, 24, 32, 64, 128, 256 | 1000, 1000, 1000, 500, 300, 300 (N = 256: 107 values of p, 0 to 1) |
-| Haar, `k(ell)` | 6, 8 | 1000 |
+| Clifford, `k(ell)` | 6 to 12, 16, 24, 32, 64, 128, 256, 512 | 1000 (N <= 32), 500, 300, 300, 200 (N = 512: 23 values of p, T = 4N only); p from 0 to 1 (45 values, 131 at N = 256) |
+| Haar, `k(ell)` | 6, 8, 10 | 1000, 1000, 150 (N = 10: 300 at p = 0) |
 
 p in {0.02, 0.05, 0.08, 0.10, 0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.22,
 0.25, 0.30, 0.35, 0.40, 0.50, 0.70, 0.90}; p_c = 0.1606 (Clifford) and 0.168
@@ -96,13 +96,13 @@ the ansatz `ell^-2 exp(-ell / xi)`. Treat it as an estimate, not a measurement
 of nu. The link between `sum_{ell <= r} rho(ell)` and the capacity of a readout
 of range r is not tested here.
 
-**Heatmap (`lengths_heatmap.png`).** `rho(ell, p)` at N = 256, linear p axis,
-log ell axis, 107 values of p (step 0.01 from 0 to 1, plus 0.005 steps
-near p_c), 300 circuits for every p, lengths in 25 classes of geometric width holding as many even as odd
-lengths, cells below three standard errors in grey. Below p_c the generators
+**Heatmap (`lengths_heatmap.png`).** `rho(ell, p)` at N = 256, linear p
+and ell axes, log colour scale, 131 values of p (step 0.01 from 0 to 1, step
+0.005 from 0.1 to 0.4), 300 circuits for every p, one row per pair of lengths
+(ell, ell + 1), cells below three standard errors left white. Below p_c the generators
 reach ell ~ N/2; above p_c the detected lengths shrink to a few sites (at
 p = 0.9, ell <= 4). At p = 0 the references stay maximally mixed and
-`rho = 0` (grey column); at p = 1 only ell <= 2 survives.
+`rho = 0` (white column); at p = 1 only ell <= 2 survives.
 
 **xi(p) (`lengths_xi_curve.png`).** How xi is computed: (1) `k(ell)` from the
 GF(2) ranks of the effect restricted to each interval, averaged over the N
@@ -116,7 +116,46 @@ p ≈ 0.47 the tail from ell = 5 has fewer than 3 points, so the fit starts at
 ell = 3 (open squares); past p ≈ 0.63 xi is below one site and nothing is left
 to fit.
 
-**k\* in the record (`kstar.png`, `kstar.py`, `kstar_figure.py`).** Circuit
+**xi(p) without a fit window (`xi_tail.png`, `xi_tail_simple.png`, `xi_tail.py`).** The window fit
+above works only for p_c < p < 0.5. A moment of the tail gives xi at every p
+and N with one rule: average `rho` over circuits and over the pairs
+(ell, ell + 1), take `w = ell^2 rho` on the lengths ell >= 3 up to N/2, let
+`m` be the mean distance into that tail, and set `xi = 2 / ln(1 + 2/m)`. If
+`rho ~ ell^-2 exp(-ell / xi)`, this is exactly the xi of the ansatz. xi is
+drawn while the tail weight is above 3 standard errors and its bootstrap
+error is below 30 %.
+- Clifford, N = 16 to 256, p from 0 to 1 (45 values of p for N <= 128, 107 at
+  N = 256). It agrees with the window fit at N = 256 (15.6 against 12.9 at
+  p = 0.20, 5.9 against 5.3 at 0.25, 3.7 against 3.5 at 0.30) and goes on to
+  p ≈ 0.85, where xi ≈ 0.5 site. At p = 1 the tail is empty (xi = 0).
+- Below p_c, xi ≈ 0.27 N (no cutoff). The last crossing of `xi / N` between
+  consecutive sizes is at p = 0.219, 0.188, 0.172, 0.164, 0.160, 0.160
+  (16/24 to 256/512), converging to p_c = 0.1606. N = 512: 200 circuits at
+  23 values of p (dense near p_c, 0.05 to 0.9).
+- Haar is limited to N <= 10 (ell <= 5). Without the pair average, Haar and
+  Clifford give the same xi at N = 8 and N = 10 at every p: at these sizes the
+  tail is set by the box, and no asymptotic xi can be measured for Haar.
+
+**Mass, length and the decoder (`bridge.png`, `bridge.py`).** One figure from
+the runs above.
+- (a) The mass of an element of length ell is `2 + 3/4 (ell - 2)` at every p:
+  being heavy means being long.
+- (b) Mean mass of a generator, `sum rho(ell) k(ell) / sum rho(ell)`. Above
+  p_c it is bounded and does not depend on N (2.2 at p = 0.3, 1.4 at
+  p = 0.9; the floor is 1, one-site generators), below `3/4 xi` up to
+  p ≈ 0.35. Below p_c it grows with N, but slowly (7.1, 9.2, 11.7 at p = 0.05
+  for N = 64, 128, 256), not like `3/4 N`.
+- (c) Below p_c the number of generators longer than N/4 in the whole system
+  is about 5 at every N: only a handful span the box. The volume law is the
+  missing generators (the purified fraction `sum rho` is 0.55 at p = 0.05),
+  not long ones.
+- (d) The decoder mass `k*` (fewest record bits, final Z readout, N = 8) is
+  not the generator mass: it counts bits in space-time, needs a final readout,
+  and in the volume law it grows with T, not with N. Above p ≈ 0.3 both are
+  O(1) and independent of N (and `k*` of T), with `k*` above the generator
+  mass (3.1 against 2.2 at p = 0.3) and equal to it at p = 0.9 (1.4).
+
+**k\* in the record (`kstar.png`, `kstar_freeze.png`, `kstar.py`, `kstar_figure.py`).** Circuit
 of #386 (final Z readout, T = 2N). For an input Pauli `P_i` on one site,
 `k* = w(P_i)`, the fewest record bits whose parity reads it
 (`readout_locality.min_parity_weights`, exact, N <= 12), or unreadable when
@@ -134,6 +173,13 @@ circuits; depth scan T = N, 2N, 4N, 8N at N = 8 (400 circuits).
   p = 0.3 for T = N to 8N). Below p_c it grows with T (2.9, 3.4, 5.4, 6.7 at
   p = 0.1). The space-time picture `k* ~ p xi T` holds in the volume-law
   phase, not in the area-law phase.
+- Mid-circuit bits only (`kstar.py --no-final`, `kstar_freeze.png`;
+  `min_parity_weights(final=False)` seeds the table with the identity only,
+  checked against brute force). At p = 0 nothing is readable. `k*` rises
+  from 1.2 at p = 0.05 to a maximum of about 3 near p = 0.25 to 0.3, then
+  falls to 1.4 at p = 0.9; it is below 2 only for p < 0.12 and p > 0.55. For
+  p >= 0.35 it does not depend on N or on T (2.8 at p = 0.35 for T = 2N to
+  8N); below, it grows with T (1.3, 1.6, 2.8, 4.3 at p = 0.1 for T = N to 8N).
 
 **Mass of a generator (`mass.png`, `mass.py`, `mass_figure.py`).** For an
 interval A of ell sites, the elements of the effect group supported in A
@@ -158,10 +204,12 @@ one generator, not for the elements of the group.
     uv run python experiments/weight_spectrum/run.py --intervals --model clifford --n 128
     uv run python experiments/weight_spectrum/figures.py
     uv run python experiments/weight_spectrum/lengths.py
+    uv run python experiments/weight_spectrum/xi_tail.py
     uv run python experiments/weight_spectrum/kstar.py --n 10 --circuits 300
     uv run python experiments/weight_spectrum/kstar_figure.py
     uv run python experiments/weight_spectrum/mass.py --n 64 --samples 200 --ell-max 32
     uv run python experiments/weight_spectrum/mass_figure.py
+    uv run python experiments/weight_spectrum/bridge.py
 
 The runs (`runs/`, 116 MB) are not in git; they are in the project files
 under `weight-spectrum-392/runs/`.

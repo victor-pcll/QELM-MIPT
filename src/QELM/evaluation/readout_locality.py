@@ -105,7 +105,7 @@ def nullspace_gf2(m: np.ndarray) -> np.ndarray:
 INF = np.iinfo(np.uint8).max
 
 
-def min_parity_weights(circuit: CliffordQELM) -> np.ndarray:
+def min_parity_weights(circuit: CliffordQELM, final: bool = True) -> np.ndarray:
     """Exact ``w(g)`` for every Pauli string ``g``, by dynamic programming.
 
     Walks the circuit backwards with a table ``D[o]`` over the ``4^N`` strings:
@@ -116,6 +116,12 @@ def min_parity_weights(circuit: CliffordQELM) -> np.ndarray:
     ``D[o] <- min(D[o], D[o Z_k] + 1)``; a gate permutes the table. The cost is
     ``O((n_mid + N T) 4^N)``, with no listing of records or sets.
 
+    Args:
+        circuit: The circuit.
+        final: Whether the final ``Z`` readout bits may enter ``S``. With
+            ``False`` only the mid-circuit bits are used: the seed is
+            ``D[I] = 0`` and nothing else.
+
     Returns:
         ``uint8`` array of shape ``(4,) * N`` indexed by the per-site codes
         (``0 I, 1 X, 2 Z, 3 Y``, axis ``i`` = site ``i``); :data:`INF` where
@@ -124,7 +130,7 @@ def min_parity_weights(circuit: CliffordQELM) -> np.ndarray:
     table = heisenberg_table()
     n = circuit.N
     # Seed: Z strings of the final readout, cost = number of bits.
-    one = np.array([0, INF, 1, INF], dtype=np.int16)
+    one = np.array([0, INF, 1 if final else INF, INF], dtype=np.int16)
     d = one.astype(np.uint8)
     for _ in range(n - 1):
         d = np.minimum(np.add.outer(d.astype(np.int16), one), INF).astype(np.uint8)
