@@ -30,7 +30,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from learnability import P_DEFAULT  # noqa: E402
 
 from QELM.evaluation import pair_distance as pd  # noqa: E402
-from QELM.evaluation.clifford_ridge import bit_times, draw_circuit, with_mask  # noqa: E402
+from QELM.evaluation.clifford_ridge import (  # noqa: E402
+    bit_times,
+    draw_circuit,
+    with_mask,
+)
 from QELM.evaluation.readout_locality import parity_linear_maps  # noqa: E402
 from QELM.models.circuits.stabilizer import gf2_rank  # noqa: E402
 
