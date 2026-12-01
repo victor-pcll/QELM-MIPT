@@ -507,3 +507,14 @@ the sizes cross and collapse at `p_c = 0.1600 ± 0.0011`, `ν = 1.36 ± 0.04`
 (`Q_min = 2.0`; `plot_learnability.py --observable eta`).
 
 ![efficiency](figures/learning_efficiency.png)
+
+**Flat against iid prior** (`learnability_priors.py`, `plot_priors.py`,
+`N = 8` to 24, listing `G_mid`). With iid weights `3^(−|g|)` on the Pauli
+strings, normalized by the single-site `Z` group (`((4/3)^N − 1)/(2^N − 1)`),
+`η_iid` falls with `N` at every `p` and its rate `−log2(η_iid)/N` converges
+smoothly, with no crossing and no feature at `p_c`. The record of the
+area-law phase learns a full group, but of strings of extent `~ξ`, which the
+iid weights penalize exponentially. The transition is a property of the
+number of learnable strings, which only the flat weights count.
+
+![priors](figures/learning_efficiency_priors.png)

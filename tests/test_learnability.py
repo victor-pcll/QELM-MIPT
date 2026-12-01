@@ -56,3 +56,26 @@ def test_script_reproducible(tmp_path: Path) -> None:
     y = np.load(tmp_path / "b" / "learnability_N6.npz")["delta"]
     np.testing.assert_array_equal(x, y)
     assert x.shape == (3, 2) and np.all(x <= 6)
+
+
+def test_prior_efficiencies() -> None:
+    """Flat ``eta`` is ``(2^dim - 1)/(2^N - 1)``; measuring every site at
+    every layer learns a full group, so flat ``eta = 1``."""
+    spec = importlib.util.spec_from_file_location(
+        "learnability_priors", SCRIPT.parent / "learnability_priors.py"
+    )
+    assert spec is not None and spec.loader is not None
+    lp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lp)
+    n = 6
+    rng = np.random.default_rng(3)
+    gates = draw_circuit(n, 2 * n, rng)
+    u = rng.random((2 * n, n))
+    dim, flat, iid = lp.efficiencies(with_mask(gates, u, 0.25))
+    assert dim == module().learnable_dim(with_mask(gates, u, 0.25))
+    assert flat == pytest.approx((2**dim - 1) / (2**n - 1))
+    assert 0 <= iid <= 1
+    rng = np.random.default_rng(4)
+    circ = with_mask(draw_circuit(n, 2, rng), np.zeros((2, n)), 1.0)
+    _, flat, _ = lp.efficiencies(circ)
+    assert flat == pytest.approx(1.0)
