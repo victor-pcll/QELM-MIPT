@@ -41,7 +41,8 @@ from QELM.evaluation.finite_size_scaling import (  # noqa: E402
 HERE = Path(__file__).resolve().parent
 STYLE = {"ms": 3.2, "lw": 0.9, "elinewidth": 0.8, "capsize": 0}
 LAMBDAS = np.logspace(-2, 2, 25)
-SHOWN = (0.03, 3.0)
+SHOWN = (0.03, 5.0)
+CONVERGED = 0.9  # d_eff of S/2 records over that of S, min over p
 
 
 def blues(n: int) -> list[Any]:
@@ -99,13 +100,16 @@ def figure_crossover(spectra: dict[int, dict[str, Any]], out: Path) -> dict[str,
     lam_all = np.unique(np.concatenate([LAMBDAS, SHOWN]))
     data = {n: eta_curves(spectra[n], lam_all) for n in sizes}
     half = {n: eta_curves(spectra[n], lam_all, "mu_half") for n in sizes}
+    conv = {n: (half[n][1] / np.maximum(data[n][1], 1e-300)).min(axis=0) for n in sizes}
     fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.6))
     for k, (ax, lam) in enumerate(zip(axes[:2], SHOWN, strict=True)):
         j = int(np.argmin(abs(lam_all - lam)))
         scale = 1.0 if k == 0 else lam
         for col, n in zip(cols, sizes, strict=True):
             p, m, e = data[n]
-            ax.errorbar(p, scale * m[:, j], yerr=scale * e[:, j], fmt="o-", color=col,
+            ok = conv[n][j] >= CONVERGED
+            ax.errorbar(p, scale * m[:, j], yerr=scale * e[:, j], fmt="o", color=col,
+                        mfc=col if ok else "white", ls="-" if ok else "--",
                         label=f"N = {n}", **STYLE)  # fmt: skip
             if k == 1:
                 pa, ya, _ = anneal_curve(spectra[n])
@@ -114,7 +118,8 @@ def figure_crossover(spectra: dict[int, dict[str, Any]], out: Path) -> dict[str,
     axes[0].set_ylabel(r"$\eta(\lambda) = d_{eff}(\lambda) / (2^N - 1)$")
     axes[1].set_ylabel(r"$\lambda\, \eta(\lambda)$")
     axes[0].set_title(
-        rf"(a) $\lambda$ = {SHOWN[0]}: rank-dominated, no crossing", fontsize=10.5
+        rf"(a) $\lambda$ = {SHOWN[0]}: rank-dominated, N = 6 above N = 4",
+        fontsize=10.5,
     )
     axes[1].set_title(
         rf"(b) $\lambda$ = {SHOWN[1]}: crossing, near the $\lambda \to \infty$ limit",
@@ -137,8 +142,16 @@ def figure_crossover(spectra: dict[int, dict[str, Any]], out: Path) -> dict[str,
             xs.append(np.nan if c is None else c)
             es.append(crossing_errors(curves, n_boot=100)[(na, nb)] if c else np.nan)
         xs_a, es_a = np.array(xs), np.array(es)
-        ax.errorbar(lam_all, xs_a, yerr=es_a, fmt="o-", color=cols[i + 1],
-                    label=f"N = {na} / {nb}", **STYLE)  # fmt: skip
+        ok = np.minimum(conv[na], conv[nb]) >= CONVERGED
+        ax.errorbar(lam_all[ok], xs_a[ok], yerr=es_a[ok], fmt="o-",
+                    color=cols[i + 1], label=f"N = {na} / {nb}", **STYLE)  # fmt: skip
+        if np.any(~ok):
+            edge = float(lam_all[~ok].max())
+            ax.axvspan(lam_all[0] / 1.2, edge, ymin=0.0 if i == 0 else 0.5,
+                       ymax=0.5 if i == 0 else 1.0, color=cols[i + 1], alpha=0.12,
+                       lw=0)  # fmt: skip
+            ax.text(lam_all[0], 0.02 if i == 0 else 0.28, f"N = {nb}: S-limited",
+                    fontsize=8, color=cols[i + 1], va="center")  # fmt: skip
         ca = crossings({n: anneal_curve(spectra[n]) for n in (na, nb)})[(na, nb)]
         if ca is not None:
             ax.axhline(ca, color=cols[i + 1], ls=":", lw=0.9)
@@ -146,6 +159,7 @@ def figure_crossover(spectra: dict[int, dict[str, Any]], out: Path) -> dict[str,
             "p_cross": [None if np.isnan(v) else float(v) for v in xs_a],
             "err": [None if np.isnan(v) else float(v) for v in es_a],
             "anneal_limit": ca,
+            "converged": ok.tolist(),
         }
     for n in sizes:
         ratio = half[n][1] / np.maximum(data[n][1], 1e-300)
@@ -167,12 +181,15 @@ def figure_crossover(spectra: dict[int, dict[str, Any]], out: Path) -> dict[str,
     h2, l2 = axes[2].get_legend_handles_labels()
     extra = [
         plt.Line2D([], [], color="0.3", ls=":", lw=0.9),
+        plt.Line2D([], [], color="0.3", ls="--", marker="o", mfc="white", ms=3.2),
         matplotlib.patches.Patch(color="0.6", alpha=0.35),
     ]
     fig.legend(
         h1 + h2 + extra,
         l1 + l2 + [
             r"dotted: $\lambda \to \infty$ limit, $E[W]/(2^N-1)$" "\nand its crossing",
+            "open markers, dashed: S-limited\n"
+            "(d_eff of S/2 records < 0.9 x S;\nbiased low)",
             r"$p_c$ of $\Delta$, T = 4N, N = 4-12" "\n(0.1685 ± 0.0022)",
         ],
         loc="center left", bbox_to_anchor=(1.0, 0.5), frameon=False, fontsize=8.8,
