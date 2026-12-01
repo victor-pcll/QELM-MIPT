@@ -228,7 +228,7 @@ def xi_figure(data: dict[int, dict[float, np.ndarray]]) -> dict[str, Any]:
         assert fit is not None
         lab = rf"p = {p:g}:  $\xi$ = {fit['xi']:.1f} ± {fit['xi_err']:.1f}"
         a.errorbar(ell[m], r[m], yerr=e[m], fmt="o", color=col, **STYLE, label=lab)
-        x = np.linspace(*fit["window"], 50)
+        x = np.linspace(fit["window"][0], fit["window"][1], 50)
         a.plot(x, np.exp(fit["c"] - x / fit["xi"]), "-", color=col, lw=1.4)
     a.set_yscale("log")
     a.set_xlim(0, 80)
@@ -414,7 +414,7 @@ def xi_curve_figure(data: dict[int, dict[float, np.ndarray]]) -> dict[str, Any]:
         assert fit is not None
         lab = rf"p = {p:g}:  $\xi$ = {fit['xi']:.1f} ± {fit['xi_err']:.1f}"
         a.errorbar(ell[m], r[m], yerr=e[m], fmt="o", color=col, **STYLE, label=lab)
-        x = np.linspace(*fit["window"], 50)
+        x = np.linspace(fit["window"][0], fit["window"][1], 50)
         a.plot(x, np.exp(fit["c"] - x / fit["xi"]), "-", color=col, lw=1.4)
     a.set_yscale("log")
     a.set_xlim(0, 70)
@@ -492,7 +492,7 @@ def xi_curve_figure(data: dict[int, dict[float, np.ndarray]]) -> dict[str, Any]:
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     data = load()
-    summary = {"sizes": list(data), "p_c": P_C, "T": f"{RATIO}N",
+    summary: dict[str, Any] = {"sizes": list(data), "p_c": P_C, "T": f"{RATIO}N",
                "rho": rho_figure(data), "xi": xi_figure(data)}  # fmt: skip
     summary["heatmap"] = heatmap_figure(data, summary["xi"]["xi"])
     summary["xi_curve"] = xi_curve_figure(data)
