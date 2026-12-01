@@ -116,6 +116,35 @@ p ≈ 0.47 the tail from ell = 5 has fewer than 3 points, so the fit starts at
 ell = 3 (open squares); past p ≈ 0.63 xi is below one site and nothing is left
 to fit.
 
+**k\* in the record (`kstar.png`, `kstar.py`, `kstar_figure.py`).** Circuit
+of #386 (final Z readout, T = 2N). For an input Pauli `P_i` on one site,
+`k* = w(P_i)`, the fewest record bits whose parity reads it
+(`readout_locality.min_parity_weights`, exact, N <= 12), or unreadable when
+`P_i` is not in the effect group. N = 6, 8, 10, 12 with 400, 400, 300, 100
+circuits; depth scan T = N, 2N, 4N, 8N at N = 8 (400 circuits).
+- The effect group is abelian, so `X_i` and `Z_i` are never both readable:
+  the full input qubit is never read from one record.
+- P(one of `X_i, Z_i, Y_i` readable) follows the random-Clifford value
+  `3(2^N - 1)/(4^N - 1)` at p = 0, decreases with N below p_c (0.104, 0.066,
+  0.052, 0.045 at p = 0.05) and does not depend on N above (0.40 at
+  p = 0.35, 0.61 at p = 0.9).
+- When the qubit is readable, `k*` is 2 to 4 bits for p < 0.3 and falls to
+  1.4 at p = 0.9. It does not grow like N.
+- Depth: above p ≈ 0.3, `k*` does not depend on T (3.1, 3.1, 3.1, 3.2 at
+  p = 0.3 for T = N to 8N). Below p_c it grows with T (2.9, 3.4, 5.4, 6.7 at
+  p = 0.1). The space-time picture `k* ~ p xi T` holds in the volume-law
+  phase, not in the area-law phase.
+
+**Mass of a generator (`mass.png`, `mass.py`, `mass_figure.py`).** For an
+interval A of ell sites, the elements of the effect group supported in A
+that touch both ends are `G_A` minus the group of its two sub-intervals of
+ell - 1 sites. Their mean weight `<k>_ell` is exact from GF(2) ranks (no
+gauge choice). N = 64, T = 4N, 200 circuits per p. `<k>_ell` is close to
+`2 + 3/4 (ell - 2)` at every p (slope of a linear fit for ell >= 4: 0.74 at
+p = 0.05, 0.71 at p_c, 0.68 at p = 0.3). The mass of the generators is set by
+their length; what the transition changes is the length distribution
+`rho(ell)`.
+
 Why: the Pauli expansion of `rho` holds every product of the local
 generators. In the area-law phase there are about N independent local
 generators, and a product of j distant ones has weight ~ j ξ: the weight is
@@ -129,6 +158,10 @@ one generator, not for the elements of the group.
     uv run python experiments/weight_spectrum/run.py --intervals --model clifford --n 128
     uv run python experiments/weight_spectrum/figures.py
     uv run python experiments/weight_spectrum/lengths.py
+    uv run python experiments/weight_spectrum/kstar.py --n 10 --circuits 300
+    uv run python experiments/weight_spectrum/kstar_figure.py
+    uv run python experiments/weight_spectrum/mass.py --n 64 --samples 200 --ell-max 32
+    uv run python experiments/weight_spectrum/mass_figure.py
 
 The runs (`runs/`, 116 MB) are not in git; they are in the project files
 under `weight-spectrum-392/runs/`.
