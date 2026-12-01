@@ -25,7 +25,8 @@ For small ``N`` (Haar, ``N <= 10``) there are at most two pairs beyond
 ``ell = 3``; panel (c) uses the same rule without the pair average (step 1,
 ``xi = 1 / ln(1 + 1 / m)``) and compares Haar and Clifford at equal ``N``.
 
-Writes ``figures/xi_tail.png`` and ``figures/xi_tail.json``.
+Writes ``figures/xi_tail.png``, ``figures/xi_tail_simple.png`` (Clifford
+N = 64, 128, 256 only, inset ``xi / N``) and ``figures/xi_tail.json``.
 
     uv run python experiments/weight_spectrum/xi_tail.py
 """
@@ -130,6 +131,48 @@ def crossings(curves: dict[int, dict]) -> list[dict[str, Any]]:
     return out
 
 
+def simple_figure(
+    big: dict[int, dict], sizes: tuple[int, ...] = (64, 128, 256)
+) -> None:
+    """``xi_tail_simple.png``: Clifford ``xi(p)``, inset ``xi / N`` near p_c."""
+    fig, ax = plt.subplots(figsize=(7.5, 5.2))
+    cols = [plt.get_cmap("Blues")(v) for v in np.linspace(0.5, 0.95, len(sizes))]
+    ins = ax.inset_axes((0.5, 0.5, 0.46, 0.45))
+    for n, col in zip(sizes, cols, strict=True):
+        cv = big[n]
+        p, x, e = np.array(cv["p"]), np.array(cv["xi"]), np.array(cv["err"])
+        ok = np.isfinite(x) & (e < MAX_REL * x)
+        ax.errorbar(p[ok], x[ok], e[ok], marker="o", color=col, label=f"N = {n}",
+                    **STYLE)  # fmt: skip
+        sel = ok & (p >= 0.1) & (p <= 0.3)
+        ins.errorbar(p[sel], x[sel] / n, e[sel] / n, marker="o", color=col,
+                     ms=2.5, lw=1, elinewidth=0.6, capsize=0)  # fmt: skip
+    pc = P_C["clifford"]
+    for a in (ax, ins):
+        a.axvline(pc, color="0.4", ls="--", lw=0.9)
+    ax.set_yscale("log")
+    ax.set_ylim(0.3, 120)
+    ax.set_xlim(0, 1)
+    ax.set_xticks(np.linspace(0, 1, 11))
+    ax.set_xlabel("measurement rate $p$", fontsize=11)
+    ax.set_ylabel(r"correlation length $\xi$ (sites)", fontsize=11)
+    ax.text(pc + 0.01, 0.36, f"$p_c$ = {pc}", fontsize=9, color="0.3")
+    ax.legend(fontsize=9.5, frameon=False, loc="lower left")
+    ins.set_xlim(0.1, 0.3)
+    ins.set_ylim(0, 0.32)
+    ins.set_title(r"$\xi / N$", fontsize=10)
+    ins.tick_params(labelsize=8)
+    ax.set_title("Clifford, no final readout, T = 4N: correlation length from "
+                 r"$\rho(\ell)$", fontsize=11)  # fmt: skip
+    fig.text(0.5, -0.02, r"$\xi = 2/\ln(1 + 2/m)$, $m$ = mean distance into the "
+             r"tail $\ell \geq 3$ of $\ell^2\rho(\ell)$, $\ell \leq N/2$ "
+             r"(exact if $\rho \propto \ell^{-2}e^{-\ell/\xi}$); $\xi = 0$ at "
+             "p = 1", ha="center", fontsize=8.5, color="0.35")  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(OUT / "xi_tail_simple.png", dpi=300, bbox_inches="tight")
+    plt.close(fig)
+
+
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     gen = np.random.default_rng(0)
@@ -215,6 +258,7 @@ def main() -> None:
     fig.savefig(OUT / "xi_tail.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
     (OUT / "xi_tail.json").write_text(json.dumps(summary, indent=1))
+    simple_figure(big)
     print(summary["crossings"])
 
 

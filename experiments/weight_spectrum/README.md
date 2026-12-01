@@ -116,7 +116,7 @@ p ≈ 0.47 the tail from ell = 5 has fewer than 3 points, so the fit starts at
 ell = 3 (open squares); past p ≈ 0.63 xi is below one site and nothing is left
 to fit.
 
-**xi(p) without a fit window (`xi_tail.png`, `xi_tail.py`).** The window fit
+**xi(p) without a fit window (`xi_tail.png`, `xi_tail_simple.png`, `xi_tail.py`).** The window fit
 above works only for p_c < p < 0.5. A moment of the tail gives xi at every p
 and N with one rule: average `rho` over circuits and over the pairs
 (ell, ell + 1), take `w = ell^2 rho` on the lengths ell >= 3 up to N/2, let
