@@ -533,3 +533,14 @@ of the mid-circuit record is built exactly, cost `~4^N`).
   `p`, with a maximum that moves from `p ≈ 0.4` (`N = 3`) to `p ≈ 0.2`
   (`N = 6`). The crossing points drift (`p ≈ 0.3` for `N = 3, 4`, `≈ 0.17`
   for `N = 5, 6`), so no `p_c` can be read at these sizes.
+
+**Order infinity against order 2** (`learnability_order2.py`,
+`plot_learnability_order2.py`, same circuits, `N = 16` to 128). The order-2
+readout reads the distinct strings of the alive singles and pairs, `D_2` of
+them, so `η(2) = D_2/(2^N − 1)`. `D_2` grows only like the number of pairs
+(`~10^2–10^3`), so `η(2)` falls as `2^(−N)` at every `p` (`4·10^-4`,
+`2·10^-8`, `2·10^-17`, `10^-36` at `p = 0.08`) and depends only weakly on `p`.
+The learnable bits per site `log2(1 + D_2)/N` halve when `N` doubles, at
+every `p`. The transition seen at `k = ∞` does not carry over to `k = 2`.
+
+![order2](figures/learnability_order2.png)
