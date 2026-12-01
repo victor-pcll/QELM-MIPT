@@ -518,3 +518,18 @@ iid weights penalize exponentially. The transition is a property of the
 number of learnable strings, which only the flat weights count.
 
 ![priors](figures/learning_efficiency_priors.png)
+
+**Haar against Clifford** (`learnability_haar.py`, `plot_learnability_haar.py`,
+open brickwork, `N = 3` to 6, same masks for both gate sets; the effect span
+of the mid-circuit record is built exactly, cost `~4^N`).
+
+![haar](figures/learnability_haar.png)
+
+- Clifford (open, small `N`) reproduces the periodic picture: `η_flat`
+  crosses (near `p ≈ 0.2–0.25` at these sizes), `η_iid` falls with `N`.
+- Haar effects do not commute, so their span is not bounded by `2^N`:
+  `R²(∞)` is of order 0.1–0.5, not exponentially small. Flat and iid behave
+  alike. `R²(∞)` grows with `N` below `p ≈ 0.15` and falls with `N` at large
+  `p`, with a maximum that moves from `p ≈ 0.4` (`N = 3`) to `p ≈ 0.2`
+  (`N = 6`). The crossing points drift (`p ≈ 0.3` for `N = 3, 4`, `≈ 0.17`
+  for `N = 5, 6`), so no `p_c` can be read at these sizes.
