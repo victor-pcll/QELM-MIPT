@@ -66,8 +66,10 @@ def main(argv: list[str] | None = None) -> None:
             r"Haar, iid: $R^2_{\rm iid}(\infty)$",
         ],
         [
-            r"Clifford, flat: $\eta_{\rm flat} = R^2_{\rm flat}(\infty)/R^2_{\rm flat,\max}$",
-            r"Clifford, iid: $\eta_{\rm iid} = R^2_{\rm iid}(\infty)/R^2_{\rm iid,\max}$",
+            r"Clifford, flat: $\eta_{\rm flat} = "
+            r"R^2_{\rm flat}(\infty)/R^2_{\rm flat,\max}$",
+            r"Clifford, iid: $\eta_{\rm iid} = "
+            r"R^2_{\rm iid}(\infty)/R^2_{\rm iid,\max}$",
         ],
     ]
     for fam, name in enumerate(("haar", "clifford")):
