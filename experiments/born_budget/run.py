@@ -42,7 +42,7 @@ def one_circuit(args: tuple[int, float, int, int, int, int]) -> dict[str, Any]:
     circuit = draw_circuit(n, p, depth, rng)
     dtype = np.complex64 if n >= 8 else np.complex128
     e = sample_effects(circuit, records, rng, batch=16, dtype=dtype)
-    if n < 10:
+    if n < 8:  # larger effects stay in single precision; gram() is blockwise double
         e = e.astype(np.complex128)
     g = gram(e)
     del e

@@ -451,14 +451,20 @@ def figure_scale(
     merr = np.array([np.interp(P_C, mom[n][0], mom[n][2]) for n in sizes])
     c.errorbar(ns, mbar, yerr=merr, fmt="o-", color="#08306b", ms=5, lw=1.2,
                capsize=2, label=r"$\bar\mu(N, p_c)$")  # fmt: skip
+    slope, icpt = np.polyfit(ns, np.log2(mbar), 1)
+    c.plot(ns, 2 ** (icpt + slope * ns), ":", color="#08306b", lw=0.9,
+           label=rf"fit $\bar\mu \propto 2^{{{slope:.2f} N}}$")  # fmt: skip
+    summary["mu_bar_slope_log2_per_qubit"] = float(slope)
     la = []
     for n in resolved:
         v = summary["lambda_alpha"][str(n)]
         pv = np.array(v["p"])
         yv = np.array([np.nan if x is None else x for x in v["value"]], dtype=float)
         good = np.isfinite(yv)
-        bracket = good.any() and pv[good].min() <= P_C <= pv[good].max()
-        la.append(float(np.interp(P_C, pv[good], yv[good])) if bracket else np.nan)
+        k = int(np.searchsorted(pv, P_C))  # pv[k - 1] < P_C <= pv[k]
+        bracket = 0 < k < len(pv) and good[k - 1] and good[k]
+        la.append(float(np.interp(P_C, pv[k - 1 : k + 1], yv[k - 1 : k + 1]))
+                  if bracket else np.nan)  # fmt: skip
     c.plot(resolved, la, "s--", color="#4292c6", mfc="white", ms=5, lw=1.0,
            label=r"$\lambda_\alpha(N, p_c)$ (resolved N)")  # fmt: skip
     f_big = anneal_f(pc_nu_runs)
@@ -499,10 +505,14 @@ def figure_scale(
     c.set_title(r"(c) when the crossing appears, against $N$", fontsize=10.5)
     for ax in (a, b, c):
         ax.tick_params(labelsize=9)
-    handles, names = a.get_legend_handles_labels()
+    handles: list[Any] = [
+        plt.Line2D([], [], color=cols[n], marker="o", ms=3.2, lw=1.0) for n in sizes
+    ]
+    names = [f"N = {n}" for n in sizes]
     handles += [
         plt.Line2D([], [], color="0.3", ls="--", lw=1.0),
         plt.Line2D([], [], color="#08306b", marker="o", ms=5, lw=1.2),
+        plt.Line2D([], [], color="#08306b", ls=":", lw=0.9),
         plt.Line2D([], [], color="#4292c6", marker="s", mfc="white", ms=5, ls="--"),
         plt.Line2D([], [], color="#e6550d", lw=3),
         plt.Line2D([], [], color="#e6550d", marker="v", ms=7, ls="none"),
@@ -513,6 +523,7 @@ def figure_scale(
         r"$\bar\mu(N, p_c)$, unbiased"
         "\n"
         r"($\lambda d_{eff} \geq Tr J\,(1 - \bar\mu/\lambda)$)",
+        rf"fit: $\bar\mu(N, p_c) \propto 2^{{{slope:.2f}\,N}}$",
         r"$\lambda_\alpha(N, p_c)$: $\alpha = 1/2$",
         "measured onset of the crossing\n(N, N + 2), last no / first yes",
         "onset: upper bound only\n(smaller lambda S-limited)",
