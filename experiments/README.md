@@ -1973,3 +1973,16 @@ uv run python fig_trace_pi.py figures/haar_dense_data.json figures
 uv run python fig_overlap.py figures/haar_dense_data.json figures/sk_profile_data.json figures
 uv run python fig_priors.py figures
 ```
+
+## `fisher_anatomy/` — anatomy of the Fisher frame J against p (#413)
+
+Spectrum, exact rank, Pauli-weight structure, circuit average and fluctuations of
+the Born-weighted Fisher frame `J = E_m[c(m) c(m)^T]` of Haar circuits (Clifford as
+a reference), periodic brickwork, `T = 4N`, no final readout. See
+`fisher_anatomy/README.md`.
+
+```bash
+experiments/fisher_anatomy/overnight.sh          # about 9 h on 4 cores, resumable
+uv run python experiments/fisher_anatomy/analyse.py \
+    --born-runs experiments/born_budget/runs
+```
