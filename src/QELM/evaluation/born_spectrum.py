@@ -168,7 +168,7 @@ def _evolve(
         for site in np.flatnonzero(circuit.mask[t]).tolist():
             v = k.reshape(2**site, 2, -1, batch)
             zero = v[:, 0]
-            p0 = np.einsum("xyb,xyb->b", zero.conj(), zero).real
+            p0 = np.einsum("xyb,xyb->b", zero.conj(), zero).real.astype(np.float64)
             one = rng.random(batch) >= p0  # outcome 1; the norm of each copy is 1
             # Project on the outcome and renormalise, one pass over each half.
             v[:, 0] *= np.where(one, 0.0, 1.0 / np.sqrt(np.maximum(p0, 1e-300)))

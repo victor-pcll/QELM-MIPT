@@ -45,8 +45,8 @@ SMALL = 0.03  # lambda of panel (a) of figure 1
 LAM_B = 3.0  # lambda of panel (b) of figure 1
 LAM_C = (0.25, 100.0)  # lambda range of panel (c)
 INF_X = 300.0  # where lambda = inf is drawn in panel (c)
-P_WINDOW = (0.10, 0.25)  # p of the crossings and collapses
-P_ZOOM = (0.09, 0.25)
+P_WINDOW = (0.10, 0.24)  # p of the crossings and collapses
+P_ZOOM = (0.095, 0.245)
 P_DELTA = (0.1685, 0.0022)  # p_c of Delta, T = 4N, N = 4-12 (pc_nu_no_readout)
 NU_DELTA = (1.59, 0.09)  # nu of Delta, same runs
 CONVERGED = 0.9  # d_eff of S/2 records over that of S, min over p
@@ -71,15 +71,25 @@ def eta_curves(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``p``, mean and error over circuits of ``d_eff(lambda) / (2^N - 1)``.
 
+    ``key`` is ``"mu"`` (all ``S`` records), ``"mu_half"`` (first ``S / 2``)
+    or ``"richardson"``: ``2 d_eff(S) - d_eff(S / 2)`` per circuit, which
+    removes the ``1 / S`` part of the finite-``S`` bias (the bias of
+    ``d_eff(J_S)`` halves when ``S`` doubles, checked with ``S = 4096``).
+
     Returns arrays of shape ``(P,)``, ``(P, L)``, ``(P, L)``.
     """
     n = int(run["n"])
     ps = sorted(run["runs"], key=float)
+
+    def one(r: dict[str, Any]) -> np.ndarray:
+        if key == "richardson":
+            full = effective_dimension(np.array(r["mu"]), lambdas)
+            return 2 * full - effective_dimension(np.array(r["mu_half"]), lambdas)
+        return effective_dimension(np.array(r[key]), lambdas)
+
     mean, err = [], []
     for k in ps:
-        v = np.array(
-            [effective_dimension(np.array(r[key]), lambdas) for r in run["runs"][k]]
-        ) / (2**n - 1)
+        v = np.array([one(r) for r in run["runs"][k]]) / (2**n - 1)
         mean.append(v.mean(axis=0))
         err.append(v.std(axis=0, ddof=1) / np.sqrt(len(v)))
     return np.array([float(k) for k in ps]), np.array(mean), np.array(err)
@@ -163,9 +173,11 @@ def figure_crossover(
     sizes = list(spectra)
     cols = blues(len(sizes))
     lam_all = np.unique(np.concatenate([LAMBDAS, [SMALL, LAM_B]]))
-    data = {n: eta_curves(spectra[n], lam_all) for n in sizes}
+    raw = {n: eta_curves(spectra[n], lam_all) for n in sizes}
     half = {n: eta_curves(spectra[n], lam_all, "mu_half") for n in sizes}
-    conv = {n: (half[n][1] / np.maximum(data[n][1], 1e-300)).min(axis=0) for n in sizes}
+    conv = {n: (half[n][1] / np.maximum(raw[n][1], 1e-300)).min(axis=0) for n in sizes}
+    # Panels (b) to (d): S -> inf by Richardson, 2 d_eff(S) - d_eff(S / 2).
+    data = {n: eta_curves(spectra[n], lam_all, "richardson") for n in sizes}
     limit = {n: limit_curve(spectra[n]) for n in sizes}
     fig, axes = plt.subplots(
         1, 4, figsize=(21.5, 4.9), gridspec_kw={"width_ratios": [1, 1.1, 1.35, 0.8]}
@@ -175,7 +187,7 @@ def figure_crossover(
     ax = axes[0]
     j = int(np.argmin(abs(lam_all - SMALL)))
     for col, n in zip(cols, sizes, strict=True):
-        p, m, e = data[n]
+        p, m, e = raw[n]
         ok = conv[n][j] >= CONVERGED
         ax.errorbar(p, m[:, j], yerr=e[:, j], fmt="o", color=col,
                     mfc=col if ok else "white", ls="-" if ok else "--",
@@ -270,9 +282,28 @@ def figure_crossover(
         ax.axhspan(r_big["p_c"] - r_big["p_c_err"], r_big["p_c"] + r_big["p_c_err"],
                    color="#fdae6b", alpha=0.45, lw=0)  # fmt: skip
         summary["collapse_lambda_inf_large_N"] = {"sizes": sorted(big), **r_big}
+        # Crossings of all neighbouring sizes at lambda = inf (N up to 12):
+        # where the crossing of the left part of the panel goes as N grows.
+        nb_big = sorted(big)
+        cr_big = crossings(big)
+        er_big = crossing_errors(big, n_boot=200)
+        pairs = {}
+        for k, (na, nb) in enumerate(zip(nb_big, nb_big[1:], strict=False)):
+            v = cr_big.get((na, nb))
+            if v is None:
+                continue
+            ev = er_big[(na, nb)]
+            x = INF_X * 1.13 ** (k + 1)
+            ax.errorbar([x], [v], yerr=[ev], fmt="D", color="#e6550d",
+                        ms=3.5, elinewidth=0.8, mfc="white")  # fmt: skip
+            ax.annotate(f"{na}/{nb}", (x, v), xytext=(3, 0), fontsize=6.5,
+                        textcoords="offset points", color="#e6550d",
+                        rotation=90, va="bottom")  # fmt: skip
+            pairs[f"{na}/{nb}"] = [v, ev]
+        summary["collapse_lambda_inf_large_N"]["crossings"] = pairs
     ax.axhline(P_DELTA[0], color="0.25", lw=0.8)
     ax.set_xscale("log")
-    ax.set_xlim(LAM_C[0], INF_X * 1.6)
+    ax.set_xlim(LAM_C[0], INF_X * 2.2)
     ticks = [0.3, 1, 3, 10, 30, 100]
     ax.set_xticks(ticks + [INF_X])
     ax.set_xticklabels([f"{t:g}" for t in ticks] + [r"$\infty$"])
@@ -304,7 +335,7 @@ def figure_crossover(
     ax.set_ylabel(r"$\nu$")
     ax.set_title(r"(d) $\nu$ of the collapse vs $\lambda$", fontsize=10.5)
     for n in sizes:
-        ratio = half[n][1] / np.maximum(data[n][1], 1e-300)
+        ratio = half[n][1] / np.maximum(raw[n][1], 1e-300)
         summary["s_check"][str(n)] = {
             "min_ratio_half_over_full": [float(v) for v in ratio.min(axis=0)]
         }
@@ -316,6 +347,7 @@ def figure_crossover(
         plt.Line2D([], [], color="0.3", ls=":", lw=1.0),
         plt.Line2D([], [], color="0.3", ls="--", marker="o", mfc="white", ms=3.2),
         matplotlib.patches.Patch(color="#fdae6b", alpha=0.45),
+        plt.Line2D([], [], color="#e6550d", marker="D", mfc="white", ms=3.5, ls="none"),
         plt.Line2D([], [], color="0.25", lw=0.8),
     ]
     band = summary.get("collapse_lambda_inf_large_N", {})
@@ -335,6 +367,8 @@ def figure_crossover(
             "open markers, dashed (a, c): S-limited\n"
             "(d_eff of S/2 records < 0.9 x S; biased low)",
             band_label,
+            r"$\lambda = \infty$ crossings of neighbouring sizes," "\n"
+            "N = 4 to 12 (E[W]/(2^N-1), pc_nu_no_readout)",
             rf"$\Delta$, T = 4N, N = 4-12: $p_c$ = {P_DELTA[0]} ± {P_DELTA[1]}"
             "\n" rf"$\nu$ = {NU_DELTA[0]} ± {NU_DELTA[1]}",
         ],
@@ -352,7 +386,9 @@ def figure_crossover(
         r"Born-weighted Fisher frame $J$, $d_{eff}(\lambda) = Tr[J(J+\lambda)^{-1}]$"
         "\n" + ", ".join(f"N = {n}: ≥ {nc[n]} circuits x {spectra[n]['records']} rec."
                           for n in sizes)
-        + "; error bars: 1 s.e. over circuits, collapse: 1.3 $Q_{min}$",
+        + "; (b-d): $d_{eff}$ extrapolated to $S \\to \\infty$, "
+        r"$2 d_{eff}(S) - d_{eff}(S/2)$; error bars: 1 s.e. over circuits, "
+        r"collapse: 1.3 $Q_{min}$",
         fontsize=11.5,
     )  # fmt: skip
     fig.tight_layout()
