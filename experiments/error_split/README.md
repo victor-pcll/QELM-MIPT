@@ -21,7 +21,7 @@ input and ridge `λ` (Gaussian model), not the empirical gap of a fitted `R̂²`
 
 | | |
 | --- | --- |
-| Scripts | `run.py`, `plot.py` |
+| Scripts | `run.py`, `plot.py`, `plot_est.py` |
 | Library | `QELM.evaluation.error_split` (circuit and Born records of `born_spectrum`, #407) |
 | Circuit | periodic brickwork, `T = 4N`, a `Z` measurement of each site with probability `p` after every half-layer, **no final readout**; gates and measured sites fixed per circuit. Haar and Clifford use the same masks and the same targets |
 | Targets | `y = t · g` with `rho = 2^-N (I + Σ_a g_a P_a)`. `isotropic`: `t` uniform on the sphere of the `4^N - 1` strings (flat prior). `local`: uniform on the strings of weight ≤ 2 |
@@ -128,6 +128,31 @@ individual circuits, one bar per rank level):
 - The grid is coarse (6 values of `p`, 12 circuits), so the position of the
   minimum is known only to within `±0.08`.
 
+
+## E_stat against p: is there a signature of the transition?
+
+`plot_est.py`, Haar, mean over circuits × isotropic targets:
+
+![E_stat vs p](figures/estat_vs_p.png)
+
+- **(a) `E_stat` has a maximum, not a crossing.** The maximum sits at
+  `p ≈ 0.12` for both sizes and every `K` (0.105 at `N = 4`, 0.140 at `N = 6`,
+  `K = 100`). The `N = 4` and `N = 6` curves do cross, but at a `p` that moves
+  with `K` (about 0.16 at `K = 10`, 0.4 at `K = 100`, 0.47 at `K = 1000`), so
+  this is not a size-independent point.
+- **(b) `E_stat / R²(∞)`**, the share of the learnable part lost to the shots,
+  also peaks at `p ≈ 0.12`, and is larger at `N = 6` for every `p` and `K`: no
+  crossing.
+- **(c) A crossing comes back** in the rescaled learned part
+  `λ (2^N + 1) R²(K, λ) = λ (2^N + 1) (R²(∞) - E_stat)` at large `λ`: at
+  `λ = 10` the two sizes meet near `p ≈ 0.12` (0.576 and 0.578), with `N = 6`
+  below for smaller `p` and above for larger `p`. For large `λ` this variable
+  tends to `E[W]/(2^N - 1)`, the Rényi-2 (`Δ`) quantity of #407, whose
+  crossing on larger sizes is at `p_c ≈ 0.17`.
+- **Limits.** Two sizes, and `N = 6` has 12 circuits on 6 values of `p`
+  (0.04, 0.12, 0.20, …): the position of the maximum and of the crossing is
+  known only to `±0.08`. A finer grid at `N = 6` and `N = 8` is needed to say
+  more.
 
 ## What holds and what does not in the proposed reading
 
