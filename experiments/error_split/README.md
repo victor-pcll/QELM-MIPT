@@ -138,7 +138,7 @@ individual circuits, one bar per rank level):
 - **(a) `E_stat` has a maximum, not a crossing.** The maximum sits at
   `p ≈ 0.12` for both sizes and every `K` (0.105 at `N = 4`, 0.140 at `N = 6`,
   `K = 100`). The `N = 4` and `N = 6` curves do cross, but at a `p` that moves
-  with `K` (about 0.16 at `K = 10`, 0.4 at `K = 100`, 0.47 at `K = 1000`), so
+  with `K` (about 0.16 at `K = 10`, 0.43 at `K = 100`, near 0.5 at `K = 1000`), so
   this is not a size-independent point.
 - **(b) `E_stat / R²(∞)`**, the share of the learnable part lost to the shots,
   also peaks at `p ≈ 0.12`, and is larger at `N = 6` for every `p` and `K`: no
