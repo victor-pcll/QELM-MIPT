@@ -131,3 +131,73 @@ Fourier weights `W_A`. The fits are read from `figures/no_readout/fits_T4N.json`
     uv run python experiments/collapse_error_budget/no_readout_methodology.py \
         --runs <runs folder> --fits experiments/collapse_error_budget/figures/no_readout/fits_T4N.json \
         --out experiments/collapse_error_budget/figures/no_readout
+
+## One depth convention for Haar (`depth_convention.py`, #403)
+
+The Haar `p_c` of `Delta` moves from 0.180 (`T = 2N`) to 0.163 (`T = 4N`),
+more than its error bars. `I3` and `S(N/2)` of the references (#358) existed
+only at `T = 2N`. They are now run at `T = 4N` too (`N = 8-20`, same `p`
+grid, independent circuits), and every Haar observable with the full final
+readout is fitted at both depths with the same method: exact
+Houdayer-Hartmann `Q`, bars from the region `Q <= 1.3 Q_min`, and a check
+that this region is closed and in one piece
+(`finite_size_scaling.quality_region`).
+
+![depth convention](figures/depth_convention_haar.png)
+
+| Observable | T | N | p_c | nu | Q_min | Region Q <= 1.3 Q_min |
+| --- | --- | --- | --- | --- | --- | --- |
+| Delta | 2N | 4-12 | 0.1803 ± 0.0048 | 1.61 ± 0.10 | 3.3 | closed |
+| Delta | 2N | 4-10 | 0.1803 ± 0.0046 | 1.61 ± 0.10 | 3.7 | closed |
+| Delta | 4N | 4-10 | 0.1629 ± 0.0072 | 1.86 ± 0.18 | 7.5 | closed |
+| I3, n = 1 | 2N | 8-20 | 0.1909 ± 0.0084 | 1.07 ± 0.13 | 9.6 | closed |
+| I3, n = 1 | 4N | 8-20 | 0.1908 ± 0.0080 | 1.01 ± 0.11 | 8.6 | closed |
+| I3, Rényi-2 | 2N | 8-20 | 0.1843 ± 0.0096 | 1.06 ± 0.13 | 11.0 | closed |
+| I3, Rényi-2 | 4N | 8-20 | 0.1848 ± 0.0096 | 1.05 ± 0.16 | 10.6 | closed |
+| S(N/2), n = 1 | 2N | 8-20 | 0.152 (not constrained) | 0.63 | 1.6 | islands |
+| S(N/2), n = 1 | 4N | 8-20 | 0.175 (not constrained) | 0.70 | 1.9 | islands |
+| Zabalo et al. 2020, I3, n = 1 | 4N | 8-24 | 0.168 ± 0.005 | 1.2 ± 0.2 | | |
+| Zabalo et al. 2020, I3, Rényi-2 | 4N | 8-24 | 0.162 ± 0.003 | 1.3 ± 0.1 | | |
+
+Without final readout (#378, `T = 4N` only, read from
+`figures/no_readout/fits_T4N.json`, not refitted): `Delta` 0.168 ± 0.003,
+`nu = 1.61 ± 0.10` (`N = 4-10`); `S_2(N/2)` 0.22 ± 0.02; `I3` only `N = 4, 8`;
+`S_2(1)` not constrained. The learnability `eta` of #398 has no Haar `p_c`
+(no crossing at `N <= 6` exact, nor with the min-cut bound up to `N = 128`).
+
+**Reading.**
+
+- `I3` and `S(N/2)` of the references are already stationary at `T = 2N`:
+  size by size, the raw curves at the two depths agree within the errors
+  (`chi2/dof` = 0.8 to 1.6, `stationarity_T2N_vs_T4N` in
+  `figures/depth_convention.json`). Their `(p_c, nu)` does not move.
+- `Delta` does move. It measures the purification of a maximally mixed
+  input, which in the mixing phase is not finished at `T = 2N`; the curves at
+  `2N` and `4N` differ by far more than the errors. Cutting `T = 2N` to the
+  same sizes (`N <= 10`) leaves `p_c = 0.180`, so the shift is the depth, not
+  the sizes.
+- At `T = 4N`, `Delta` (0.163 ± 0.007) agrees with Zabalo et al., but `I3`
+  (0.191 and 0.185) does not (0.168 and 0.162), and its `Q_min` of 9-11 says
+  the collapse is poor at `N = 8-20`. The gap between `I3` and the
+  literature is therefore not a depth effect. Not settled here: the
+  remaining candidates are the sizes (only four multiples of 4), the cost
+  function (Kawashima-Ito in Zabalo et al.) and the state itself (references
+  after the full readout, drawn with the weight `Tr(E_m) / 2^N`).
+- `S(N/2)` does not constrain `(p_c, nu)` at these sizes at either depth.
+
+Proposed convention for the report: `T = 4N` everywhere, the time of
+Zabalo et al.; for `I3` and `S(N/2)` this changes nothing.
+
+    uv run python experiments/collapse_error_budget/depth_convention.py \
+        --runs-2n outputs/bipartite_entropy_T2N --runs-4n outputs/bipartite_entropy_T4N
+    uv run python experiments/collapse_error_budget/depth_convention.py --plot-only
+
+The `T = 4N` runs (`N = 8-20`, 2000 samples per `p` up to `N = 14`, then
+1000, 300 and 120 at `N = 16`, 18, 20; about 5 h on 4 cores) are not in git:
+
+    R="uv run python experiments/bipartite_entropy/run.py haar"
+    OUT=outputs/bipartite_entropy_T4N
+    for s in 0 1 2 3; do $R --n 20 --t 80 --samples 30 --stride 5 --seed $s --out $OUT; done
+    for s in 0 1; do $R --n 18 --t 72 --samples 150 --stride 2 --seed $s --out $OUT; done
+    for s in 1 2 3 4; do $R --n 16 --t 64 --samples 250 --stride 3 --seed $s --out $OUT; done
+    for n in 14 12 10 8; do $R --n $n --t $((4*n)) --samples 2000 --out $OUT; done
