@@ -21,7 +21,7 @@ input and ridge `λ` (Gaussian model), not the empirical gap of a fitted `R̂²`
 
 | | |
 | --- | --- |
-| Scripts | `run.py`, `plot.py`, `plot_est.py` |
+| Scripts | `run.py`, `plot.py`, `plot_est.py`, `plot_peak.py` |
 | Library | `QELM.evaluation.error_split` (circuit and Born records of `born_spectrum`, #407) |
 | Circuit | periodic brickwork, `T = 4N`, a `Z` measurement of each site with probability `p` after every half-layer, **no final readout**; gates and measured sites fixed per circuit. Haar and Clifford use the same masks and the same targets |
 | Targets | `y = t · g` with `rho = 2^-N (I + Σ_a g_a P_a)`. `isotropic`: `t` uniform on the sphere of the `4^N - 1` strings (flat prior). `local`: uniform on the strings of weight ≤ 2 |
@@ -153,6 +153,35 @@ individual circuits, one bar per rank level):
   (0.04, 0.12, 0.20, …): the position of the maximum and of the crossing is
   known only to `±0.08`. A finer grid at `N = 6` and `N = 8` is needed to say
   more.
+
+## Fine grid: does the peak of E_stat follow the transition?
+
+`plot_peak.py` on `p = 0.06 … 0.26` (step 0.02), Haar, `N = 4` (100 circuits)
+and `N = 6` (16 circuits). For isotropic targets the target average is taken
+exactly from the spectrum (`E[E_stat] = (1/D) Σ_i λ/(s_i + λ)`,
+`E[R²(∞)] = rank/D`). Bars: bootstrap over circuits.
+
+![peak of E_stat](figures/estat_peak.png)
+
+| | `N = 4` | `N = 6` |
+| --- | --- | --- |
+| maximum of `E_stat / R²(∞)`, `K = 100` | `p = 0.105 ± 0.009`, height 0.35 | `p = 0.081 ± 0.007`, height 0.67 |
+| maximum of `E_stat`, `K = 100` | `p = 0.125 ± 0.015` | `p = 0.094 ± 0.025` |
+| position of the maximum of the ratio, `K = 1 … 10^4` | 0.105 – 0.114 | 0.081 – 0.085 |
+
+- The growth of `E_stat` when `K` decreases is automatic: `E_stat` increases
+  with `λ = 1/K` at every `p` (also in Clifford, where it is `R²(∞)/(K + 1)`).
+- The position of the maximum does not depend on `K`, and its height grows
+  with `N` (0.35 → 0.67 at `K = 100`): a susceptibility-like peak of the
+  conditioning of `J`.
+- **But the peak moves away from the transition as `N` grows**: 0.105 → 0.081,
+  while `p_c ≈ 0.17` (Rényi-2 `Δ`, #407 / #378). `p* N` is roughly constant
+  (0.42, 0.49), which points to the onset of the records (enough measured bits
+  to open many badly conditioned directions) rather than to the MIPT. With two
+  sizes this scaling is not established.
+- So the peak of `E_stat` is **not** a signature of the transition at these
+  sizes. The rank still grows between `S/2` and `S` for 22 of the 176 `N = 6`
+  circuits; it moves the ratio by less than 0.01.
 
 ## What holds and what does not in the proposed reading
 

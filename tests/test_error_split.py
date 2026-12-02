@@ -178,3 +178,19 @@ def test_run_and_plot_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     summary = json.loads((tmp_path / "fig" / "split_summary_N4.json").read_text())
     assert "haar_p0.20" in summary["panels"]
     assert (tmp_path / "fig" / "split_hist_N4_K100_isotropic.png").exists()
+
+
+def test_peak_helpers() -> None:
+    peak = _load("plot_peak.py")
+    ps = np.array([0.1, 0.2, 0.3, 0.4])
+    x, y = peak.peak(ps, 1.0 - (ps - 0.22) ** 2)
+    assert x == pytest.approx(0.22) and y == pytest.approx(1.0)
+    rng = np.random.default_rng(0)
+    d = {
+        "p": ps,
+        "lambdas": np.array([0.1, 1.0]),
+        "stat": [rng.random((5, 2)) * 0.1 for _ in ps],
+        "r2": [np.full(5, 0.5) for _ in ps],
+    }
+    c = peak.curves(d, 1, rng)
+    np.testing.assert_allclose(c["ratio"], c["stat"] / 0.5)
