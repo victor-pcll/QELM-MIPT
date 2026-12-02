@@ -174,20 +174,51 @@ def _evolve(
     return np.ascontiguousarray(np.moveaxis(k, 2, 0))
 
 
-def gram(effects: np.ndarray) -> np.ndarray:
+def gram(effects: np.ndarray, block: int = 64) -> np.ndarray:
     """Gram matrix ``G_{st} = c(m_s) . c(m_t) = 2^N Tr[e_s e_t] - 1``.
+
+    The products are taken in double precision block by block, so single
+    precision effects (``N >= 10``) need no full double copy.
 
     Args:
         effects: ``(S, 2^N, 2^N)`` normalised effects (Hermitian, trace 1).
+        block: Number of records converted to double precision at once.
 
     Returns:
         Real symmetric ``(S, S)`` matrix; its diagonal is ``W(m_s)``.
     """
     s, dim, _ = effects.shape
     x = effects.reshape(s, dim * dim)
-    g = (x.conj() @ x.T).real  # Tr[e_s^dagger e_t] = Tr[e_s e_t]
+    g = np.empty((s, s))
+    for i in range(0, s, block):
+        xi = x[i : i + block].astype(np.complex128)
+        for j in range(i, s, block):
+            xj = xi if j == i else x[j : j + block].astype(np.complex128)
+            gij = (xi.conj() @ xj.T).real  # Tr[e_s^dagger e_t] = Tr[e_s e_t]
+            g[i : i + block, j : j + block] = gij
+            g[j : j + block, i : i + block] = gij.T
     g = 0.5 * (g + g.T)
     return dim * g - 1.0
+
+
+def frame_moments(g: np.ndarray) -> tuple[float, float]:
+    """Unbiased estimates of ``Tr J`` and ``Tr J^2`` from a Gram matrix.
+
+    ``Tr J = E[c . c] = E[W]`` and ``Tr J^2 = E[(c . c')^2]`` for two
+    independent records, so the mean of the diagonal and the mean of the
+    squared off-diagonal entries are unbiased (a U-statistic), unlike
+    ``Tr J_S^2``, which also counts the diagonal ``W^2 / S``.
+
+    Args:
+        g: Gram matrix of :func:`gram`, at least ``2 x 2``.
+
+    Returns:
+        ``(Tr J, Tr J^2)``.
+    """
+    s = g.shape[0]
+    tr = float(np.mean(np.diag(g)))
+    off = float((np.sum(g**2) - np.sum(np.diag(g) ** 2)) / (s * (s - 1)))
+    return tr, off
 
 
 def frame_spectrum(effects: np.ndarray) -> np.ndarray:
@@ -199,7 +230,18 @@ def frame_spectrum(effects: np.ndarray) -> np.ndarray:
     Returns:
         The ``S`` eigenvalues of ``G / S`` (clipped at 0), decreasing.
     """
-    g = gram(effects)
+    return gram_spectrum(gram(effects))
+
+
+def gram_spectrum(g: np.ndarray) -> np.ndarray:
+    """Eigenvalues of ``J_S`` from its Gram matrix ``g``, decreasing.
+
+    Args:
+        g: Gram matrix of :func:`gram`.
+
+    Returns:
+        The eigenvalues of ``g / S`` (clipped at 0), decreasing.
+    """
     mu = np.linalg.eigvalsh(g / g.shape[0])
     return np.clip(mu, 0.0, None)[::-1]
 

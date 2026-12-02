@@ -11,6 +11,7 @@ from QELM.evaluation.born_spectrum import (
     HaarCircuit,
     draw_circuit,
     effective_dimension,
+    frame_moments,
     frame_spectrum,
     gram,
     sample_effects,
@@ -102,7 +103,11 @@ def test_sampled_frame_matches_enumeration() -> None:
     mask[0, 3] = mask[1, 0] = mask[2, 1] = mask[3, 3] = mask[3, 0] = True
     c = HaarCircuit(n=4, gates=c.gates, mask=mask)  # bond (3, 0) is used at odd t
     exact = _exact_frame(c)
-    mu = frame_spectrum(sample_effects(c, 6000, rng))
+    e = sample_effects(c, 6000, rng)
+    mu = frame_spectrum(e)
+    tr, tr2 = frame_moments(gram(e))
+    assert tr == pytest.approx(exact.sum(), rel=0.05)
+    assert tr2 == pytest.approx(np.sum(exact**2), rel=0.05)  # unbiased Tr J^2
     assert mu.sum() == pytest.approx(exact.sum(), rel=0.05)  # Tr J = E[W]
     assert (exact > 1e-10).sum() == (mu > 1e-8).sum()  # same rank
     for lam in (0.01, 0.1, 1.0):
@@ -153,3 +158,16 @@ def test_run_and_analyse_smoke() -> None:
     np.testing.assert_allclose(err, 0.0, atol=1e-12)
     pa, ya, _ = analyse.anneal_curve(fake)
     assert ya[0] == pytest.approx((1 + np.mean(out["weight"])) / 16)
+
+
+def test_gram_blocks_and_moments() -> None:
+    rng = np.random.default_rng(7)
+    e = sample_effects(draw_circuit(4, 0.3, 6, rng), 10, rng)
+    np.testing.assert_allclose(gram(e, block=3), gram(e, block=64), atol=1e-12)
+    single = gram(e.astype(np.complex64), block=4)
+    np.testing.assert_allclose(single, gram(e), atol=1e-4)
+    g = gram(e)
+    tr, tr2 = frame_moments(g)
+    assert tr == pytest.approx(np.mean(np.diag(g)))
+    off = g[~np.eye(10, dtype=bool)]
+    assert tr2 == pytest.approx(np.mean(off**2))

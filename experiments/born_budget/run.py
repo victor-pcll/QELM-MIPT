@@ -20,30 +20,42 @@ import argparse
 import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
-from QELM.evaluation.born_spectrum import draw_circuit, frame_spectrum, sample_effects
+from QELM.evaluation.born_spectrum import (
+    draw_circuit,
+    frame_moments,
+    gram,
+    gram_spectrum,
+    sample_effects,
+)
 
 P_GRID = (0.04, 0.08, 0.12, 0.14, 0.16, 0.18, 0.20, 0.22, 0.25, 0.30, 0.35, 0.40)
 
 
-def one_circuit(args: tuple[int, float, int, int, int, int]) -> dict[str, list[float]]:
+def one_circuit(args: tuple[int, float, int, int, int, int]) -> dict[str, Any]:
     """Spectra (all ``S`` records and first half) of one circuit."""
     n, p, depth, records, seed, index = args
     rng = np.random.default_rng([seed, n, round(p * 10_000), index])
     circuit = draw_circuit(n, p, depth, rng)
     dtype = np.complex64 if n >= 8 else np.complex128
-    e = sample_effects(circuit, records, rng, batch=16, dtype=dtype).astype(
-        np.complex128
-    )
-    mu = frame_spectrum(e)
-    mu_half = frame_spectrum(e[: records // 2])
-    weight = (2**n) * np.einsum("sij,sji->s", e, e).real - 1.0
+    e = sample_effects(circuit, records, rng, batch=16, dtype=dtype)
+    if n < 10:
+        e = e.astype(np.complex128)
+    g = gram(e)
+    del e
+    mu = gram_spectrum(g)
+    mu_half = gram_spectrum(g[: records // 2, : records // 2])
+    weight = np.diag(g).copy()
+    tr_j, tr_j2 = frame_moments(g)
     return {
         "mu": mu.tolist(),
         "mu_half": mu_half.tolist(),
         "weight": weight.tolist(),
+        "tr_j": tr_j,
+        "tr_j2": tr_j2,
         "measured": int(circuit.mask.sum()),
     }
 
