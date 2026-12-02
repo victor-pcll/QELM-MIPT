@@ -118,7 +118,7 @@ def figure_crossover(spectra: dict[int, dict[str, Any]], out: Path) -> dict[str,
     axes[0].set_ylabel(r"$\eta(\lambda) = d_{eff}(\lambda) / (2^N - 1)$")
     axes[1].set_ylabel(r"$\lambda\, \eta(\lambda)$")
     axes[0].set_title(
-        rf"(a) $\lambda$ = {SHOWN[0]}: rank-dominated, N = 6 above N = 4",
+        rf"(a) $\lambda$ = {SHOWN[0]}: rank-dominated, larger N above",
         fontsize=10.5,
     )
     axes[1].set_title(
