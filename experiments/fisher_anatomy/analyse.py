@@ -35,7 +35,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from QELM.evaluation.born_spectrum import effective_dimension  # noqa: E402
+from QELM.evaluation.born_spectrum import (  # noqa: E402
+    draw_circuit,
+    effective_dimension,
+)
+from QELM.evaluation.fisher_anatomy import (  # noqa: E402
+    draw_clifford_circuit,
+    unshadowed_measurements,
+)
 
 HERE = Path(__file__).resolve().parent
 STYLE = {"ms": 3.2, "lw": 0.9, "elinewidth": 0.8, "capsize": 0}
@@ -320,12 +327,14 @@ def figure_spectra(data: dict[tuple[str, int], dict[str, Any]], out: Path) -> No
         h, edges = np.histogram(np.log10(allmu), bins=bins)
         h = h / len(run["runs"][k])
         ax[0, 1].step(edges[1:], h, color=col, lw=1.0, label=f"p={float(k):.2f}")
+    for j in range(1, 2 * n_main):
+        ax[0, 0].axvline(2**j, color="0.85", lw=0.6, zorder=0)
     ax[0, 0].set(
         xscale="log",
         yscale="log",
         xlabel="k (rank order)",
         ylabel=r"$\mu_k$ (mean over circuits)",
-        title=f"(a) ordered spectrum of $J_S$, Haar N={n_main}, S={run['records']}",
+        title=f"(a) ordered spectrum of $J_S$, Haar N={n_main} (grey: k = $2^j$)",
     )
     ax[0, 1].set(
         xlabel=r"$\log_{10}\mu$",
@@ -493,8 +502,11 @@ def figure_pauli_weight(data: dict[tuple[str, int], dict[str, Any]], out: Path) 
     for col, k in zip(pcolors(shown), shown, strict=True):
         rows = [np.array(r["eig_mean_weight"]) for r in run["runs"][k]]
         ranks = [int(r["rank_s"]) for r in run["runs"][k]]
-        size = min(ranks)
-        mw = np.mean([x[:size] for x in rows], axis=0)
+        size = int(np.median(ranks))  # k kept while half the circuits have it
+        pad = np.full((len(rows), size), np.nan)
+        for i, (x, rk) in enumerate(zip(rows, ranks, strict=True)):
+            pad[i, : min(rk, size)] = x[: min(rk, size)]
+        mw = np.nanmean(pad, axis=0)
         ax[1, 0].plot(
             np.arange(1, size + 1), mw, color=col, lw=1.0, label=f"p={float(k):.2f}"
         )
@@ -603,6 +615,15 @@ def figure_annealed(
                 / (run["annealed"][k]["off_frob2"] + run["annealed"][k]["diag_frob2"])
                 for k in ps
             ]
+            # Pure averaging noise: the off-diagonal part of one circuit,
+            # divided by the number of circuits (independent circuits).
+            noise = []
+            for k in ps:
+                rs = run["runs"][k]
+                q = np.mean([(1 - r["diag_fraction"]) * r["tr_j2"] for r in rs])
+                q /= len(rs)
+                noise.append(q / (q + run["annealed"][k]["diag_frob2"]))
+            ax[0].plot(pv, noise, ":", color=col, lw=1.2, label=f"noise 1/C, N={n}")
             ax[0].plot(
                 pv,
                 off,
@@ -612,11 +633,11 @@ def figure_annealed(
                 lw=0.9,
                 label=f"E[J], N={n} ({len(run['runs'][ps[0]])} circuits)",
             )
-            # PR of E[J] against the mean PR of one circuit.
+            # PR of E[J] (its diagonal: E[J] is diagonal) against one circuit.
             pr_ann = []
             for k in ps:
-                mu = np.array(run["annealed"][k]["mu"])
-                pr_ann.append(mu.sum() ** 2 / np.sum(mu**2))
+                d = np.array(run["diag_mean"][k])
+                pr_ann.append(d.sum() ** 2 / np.sum(d**2))
             p, m, e = scalar(run, "pr")
             ax[2].errorbar(
                 p,
@@ -635,7 +656,7 @@ def figure_annealed(
                 mfc="none",
                 ms=3,
                 lw=0.8,
-                label=f"E[J] (plug-in), N={n}",
+                label=f"E[J] (diagonal), N={n}",
             )
             res[f"N{n}"] = {
                 "p": pv,
@@ -883,6 +904,86 @@ def figure_deff(
 
 
 # ---------------------------------------------------------------------------
+# Exactly learned core (eigenvalues at 1)
+# ---------------------------------------------------------------------------
+
+
+def core_counts(run: dict[str, Any]) -> dict[str, list[tuple[int, int, float]]]:
+    """Per circuit: ``k`` unshadowed, eigenvalues above 0.9, ``Tr J``.
+
+    The masks are drawn again from the seeds of ``run.py`` (same draw order).
+    """
+    n, depth, seed = int(run["n"]), int(run["depth"]), int(run["seed"])
+    draw = draw_circuit if run["gates"] == "haar" else draw_clifford_circuit
+    out = {}
+    for k in ps_of(run):
+        rows = []
+        for i, r in enumerate(run["runs"][k]):
+            rng = np.random.default_rng([seed, n, round(float(k) * 10_000), i])
+            mask = draw(n, float(k), depth, rng).mask
+            assert int(mask.sum()) == r["measured"]
+            mu = np.array(r["mu"])
+            rows.append(
+                (unshadowed_measurements(mask), int(np.sum(mu > 0.9)), r["tr_j"])
+            )
+        out[k] = rows
+    return out
+
+
+def figure_core(
+    data: dict[tuple[str, int], dict[str, Any]], out: Path
+) -> dict[str, Any]:
+    """Eigenvalues at 1: ``2^k - 1`` from the unshadowed measurements."""
+    haar = {n: r for (g, n), r in data.items() if g == "haar"}
+    fig, ax = plt.subplots(1, 2, figsize=(9.6, 3.8))
+    res: dict[str, Any] = {}
+    for col, (n, run) in zip(blues(len(haar)), haar.items(), strict=True):
+        cc = core_counts(run)
+        pv = [float(k) for k in cc]
+        n09 = [np.mean([r[1] for r in cc[k]]) for k in cc]
+        pred = [np.mean([2 ** r[0] - 1 for r in cc[k]]) for k in cc]
+        share = [np.mean([r[1] / r[2] for r in cc[k]]) for k in cc]
+        match = [np.mean([r[1] == 2 ** r[0] - 1 for r in cc[k]]) for k in cc]
+        ax[0].plot(pv, n09, "o-", color=col, ms=3, lw=0.9, label=rf"#$\mu>0.9$, N={n}")
+        ax[0].plot(
+            pv,
+            pred,
+            "s--",
+            color=col,
+            mfc="none",
+            ms=3.5,
+            lw=0.8,
+            label=rf"$2^k-1$, N={n}",
+        )
+        ax[1].plot(pv, share, "o-", color=col, ms=3, lw=0.9, label=f"N={n}")
+        res[f"N{n}"] = {
+            "p": pv,
+            "n_above_09": n09,
+            "two_k_minus_1": pred,
+            "share_of_trace": share,
+            "exact_match_fraction": match,
+        }
+    ax[0].set(
+        yscale="log",
+        xlabel="p",
+        ylabel="eigenvalues of J at 1",
+        title="(a) exactly learned core vs unshadowed measurements",
+    )
+    ax[1].set(
+        xlabel="p",
+        ylabel=r"#$\mu>0.9$ / Tr J",
+        title="(b) share of Tr J carried by the core",
+    )
+    for a in ax:
+        a.axvline(PC, color="0.6", lw=0.7, ls=":")
+        a.legend(fontsize=6.5, frameon=False)
+    fig.tight_layout()
+    fig.savefig(out / "core.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return res
+
+
+# ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
 
@@ -943,6 +1044,7 @@ def main() -> None:
     extra = {
         "annealed": figure_annealed(data, args.out),
         "deff": figure_deff(data, args.out),
+        "core": figure_core(data, args.out),
     }
     figure_fluctuations(data, args.out)
     res = {"summary": summary(data), **extra}

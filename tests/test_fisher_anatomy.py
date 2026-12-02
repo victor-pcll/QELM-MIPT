@@ -26,6 +26,7 @@ from QELM.evaluation.fisher_anatomy import (
     pauli_weights,
     span_dimension,
     summary_scalars,
+    unshadowed_measurements,
 )
 from QELM.evaluation.haar_mipt import apply_pair
 from QELM.models.circuits.stabilizer import periodic_bonds
@@ -246,3 +247,19 @@ def test_seed_reproducibility() -> None:
         return pauli_coordinates(sample_effects(c, 5, rng))
 
     np.testing.assert_array_equal(run(), run())
+
+
+def test_exactly_learned_core() -> None:
+    """``J <= 1``; unshadowed measurements give 2^k - 1 eigenvalues at 1."""
+    rng = np.random.default_rng(13)
+    base = draw_circuit(4, 0.0, 5, rng)
+    mask = np.zeros((5, 4), dtype=bool)
+    mask[0, [0, 2]] = True  # two unshadowed measurements
+    mask[3, 1] = True  # its past cone contains the first ones
+    circuit = HaarCircuit(4, base.gates, mask)
+    assert unshadowed_measurements(mask) == 2
+    e, prob = _all_effects(circuit)
+    c = pauli_coordinates(e)[:, 1:]
+    mu = np.linalg.eigvalsh((c * prob[:, None]).T @ c)[::-1]
+    assert mu[0] <= 1 + 1e-10
+    assert int(np.sum(mu > 1 - 1e-9)) == 3

@@ -356,3 +356,38 @@ def summary_scalars(stats: dict[str, Any], n: int) -> dict[str, float]:
         "two_minus_delta": float(np.mean(2.0**-delta)),
         "w_std": float(w.std()),
     }
+
+
+def unshadowed_measurements(mask: np.ndarray) -> int:
+    """Measurements with no earlier measurement in their past light cone.
+
+    For such a measurement of site ``s`` after half-layer ``t``, the input
+    observable ``O = V^dagger Z_s V`` (``V`` the gates of its past cone) is
+    read out exactly by every record: ``Tr[e_m O] = ±1``. These observables
+    commute, so the ``k`` of them generate ``2^k - 1`` non-identity directions
+    with ``c . v = ±1``: eigenvalues of ``J`` equal to 1, the largest possible
+    value (``J <= 1`` by Cauchy-Schwarz, ``(Tr E O)^2 <= Tr E Tr E O^2``).
+
+    Args:
+        mask: Boolean ``(T, N)``, the measured sites after each half-layer of
+            the periodic brickwork (:func:`periodic_bonds`).
+
+    Returns:
+        ``k``.
+    """
+    mask = np.asarray(mask, dtype=bool)
+    depth, n = mask.shape
+    count = 0
+    for t in range(depth):
+        for s in np.flatnonzero(mask[t]).tolist():
+            cone = {int(s)}
+            free = True
+            for tp in range(t, -1, -1):
+                if tp < t and any(mask[tp, q] for q in cone):
+                    free = False
+                    break
+                for a, b in periodic_bonds(n, tp):
+                    if a in cone or b in cone:
+                        cone |= {a, b}
+            count += free
+    return count
