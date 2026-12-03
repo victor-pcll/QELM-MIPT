@@ -42,11 +42,13 @@ shots `K` brings the learnability transition back.
 
 **Finite-`S` bias.** `d_eff(J_S)` is biased low, and the bias halves when `S` doubles
 (checked on the 16 circuits of `N = 8` with `S = 512` to 4096). Panels (b) to (d)
-therefore use the Richardson value `2 d_eff(S) - d_eff(S / 2)` per circuit: from
-`S = 1024` it reproduces `d_eff` at `S = 4096` within 0.5 % at `lambda = 1` and 0.1 %
-at `lambda >= 3`. Without it, `N = 8` sits 2 to 3 % low at `lambda = 3` even where the
-`S / 2` criterion calls it resolved, which is as large as the gap between `N = 6`
-and 8.
+therefore use the Richardson value `2 d_eff(S) - d_eff(S / 2)` per circuit. On these
+circuits (`p = 0.16, 0.20`), the value from `S = 1024` is below the one from
+`S = 4096` by 3 % at `lambda = 1`, 0.6-0.7 % at `lambda = 3` and 0.1-0.2 % at
+`lambda = 10`. The raw `S = 1024` value is 5 % below it at `lambda = 3`, even where the
+`S / 2` criterion calls it resolved: larger than the gap between `N = 6` and 8
+(below 1 %), so the correction is needed, and points with `lambda < 3` remain
+qualitative.
 
 **Figure 1.** (a) `eta = d_eff / (2^N - 1)` at `lambda = 0.03` (raw `S = 1024`):
 rank-dominated, the larger size is above at every `p`. (b) `lambda eta` at `lambda = 3`
@@ -64,13 +66,21 @@ collapse.
 | `nu`, collapse | 1.05 ± 0.15 | 1.44 ± 0.21 | 1.60 ± 0.22 | 1.68 ± 0.22 | 1.73 ± 0.25 | 1.67 ± 0.15 |
 | `p*`, 4/6 | 0.132 ± 0.013 | 0.146 ± 0.006 | 0.155 ± 0.007 | 0.157 ± 0.006 | 0.158 ± 0.006 | 0.155 ± 0.005 |
 
-- `p_c(lambda)` and `nu(lambda)` rise smoothly with `lambda` and reach their
-  `lambda = infinity` values (the Born-averaged Rényi-2 weight `E[W]`) for
-  `lambda >~ 30`, i.e. `lambda >> mu_bar`. At `lambda = 3` the collapse sits at 0.13:
-  a finite `lambda` gives a **lower** `p_c`, not the MIPT value.
+- `lambda eta -> Tr J / (2^N - 1) = E[W] / (2^N - 1)` as `lambda -> infinity`, for any
+  spectrum of `J` (no prior enters), with `Tr J = sum_a E[c_a^2] = E[W]` (Parseval).
+- `p_c(lambda)` and `nu(lambda)` rise smoothly with `lambda` and approach their
+  `lambda = infinity` values for `lambda >~ 30`. There `lambda / mu_bar(N, p_c) >= 70`
+  for `N = 4` to 8, so `lambda d_eff` is within 1.5 % of `Tr J` (exact bound); `p_c`
+  still moves by 0.004 from `lambda = 30` to infinity, within its error. At `lambda = 3`
+  the collapse sits at 0.13: a finite `lambda` (a large budget, `K = (2^N + 1)/lambda`)
+  gives a **lower** `p_c`; the `Delta` value is the shot-starved limit `K << 2^N`.
 - At `lambda = infinity` the collapse of `N = 4` to 8 (0.160 ± 0.005) agrees with that of
   `N = 4` to 12 (0.1645 ± 0.0030) and, at 1.5 sigma, with `p_c` of `Delta`
-  (0.1685 ± 0.0022). The crossings of neighbouring sizes drift with `N` (0.155, 0.168,
+  (0.1685 ± 0.0022). **Normalisation:** on the same runs, `E[W] / (2^N - 1)` gives
+  `p_c = 0.1645 ± 0.0030` (`Q_min = 4.8`) and `E[2^-Delta] = (1 + E[W]) / 2^N =
+  f + (1 - f) / 2^N` gives `0.1707 ± 0.0018` (`Q_min = 2.0`, figure 2), on
+  `0.10 <= p <= 0.24` or 0.30 alike. The two differ by a `2^-N` correction, so the gap
+  (1.8 sigma) is a finite-size effect of the choice of observable. The crossings of neighbouring sizes drift with `N` (0.155, 0.168,
   0.172, 0.167 from 4/6 to 10/12): the `N <= 8` value is the small-size one.
 - The 6/8 crossing is ill-defined: with 48 circuits the two curves stay within their
   error bars over most of `0.15 <= p <= 0.24` (panel b), the first sign change jumps
