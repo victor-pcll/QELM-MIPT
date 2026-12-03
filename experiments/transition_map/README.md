@@ -29,8 +29,14 @@ No new circuits: the spectra of #407 (`N = 4, 6, 8`, `T = 4N`) and the moments o
   spectrum at `mu_bar`) is within 14, 20 and 36 % of the measured `eps` for
   `N = 4, 6, 8` at `lambda >= 1`, so `eps` is a function of `lambda / mu_bar` to that
   accuracy: `eps = 0.1` is `lambda ≈ 9 mu_bar`, `eps = 0.01` is `lambda ≈ 99 mu_bar`.
-- **`mu_bar(N, p = 0.17)`**: 0.44, 0.25, 0.15, 0.072 for `N = 4` to 10 (#407); beyond,
-  `2^(0.55 - 0.425 N)` (fit of these four points, an extrapolation).
+- **`mu_bar(N, p = 0.17)`** (unbiased moments `E[Tr J^2] / E[Tr J]`, #407):
+  0.440 ± 0.004, 0.246 ± 0.005, 0.150 ± 0.017 for `N = 4, 6, 8` (#407 runs,
+  interpolated to `p = 0.17`), 0.077 ± 0.007 for `N = 10` (40 circuits, `S = 128`)
+  and 0.055 ± 0.026 for `N = 12` (new, 8 circuits, `S = 20`; `Tr J^2` is heavy-tailed
+  over circuits). Weighted fit: `mu_bar = 2^(0.48 - 0.415 N)`, slope
+  `b = -0.415 ± 0.013`. The slope depends on `p`: -0.48, -0.45, -0.42, -0.33, -0.29 at
+  `p = 0.10, 0.14, 0.17, 0.20, 0.24` (`N = 4` to 10; `N = 10` now has 12 values of
+  `p`). The `2^(-0.43 N)` of #407 holds only near `p_c`.
 
 ## Results
 
@@ -48,46 +54,60 @@ No new circuits: the spectra of #407 (`N = 4, 6, 8`, `T = 4N`) and the moments o
   `N = 4, 6, 8` agrees with `lambda = inf` for `K <= 0.3`. Above `K ≈ 3`, `N = 4` is in
   the rank regime while `N = 8` is not, and the collapse fails (`Q_min > 3`).
 
+![heatmap](figures/heatmap_lambda_mu_K_N.png)
+
+**Figure 2, the heatmap** (measured sizes only, `N = 4` to 12, no extrapolation):
+the three regimes of `lambda / mu_bar` in the plane `(N, K)`, with `mu_bar`
+log-interpolated between measured sizes. Red: `lambda < 9 mu_bar`, no crossing (rank,
+min cut). Yellow: `9` to `99 mu_bar`, a crossing with `p_c` shifted down. Blue:
+`lambda > 99 mu_bar`, `p_c` of `Delta`. The two levels are calibrated on the measured
+FSS (figure 4 d).
+
+![mu_bar](figures/mu_bar_fit.png)
+
+**Figure 3, `mu_bar(N)`.** (a) `mu_bar(N, p)`, (b) weighted fit at `p = 0.17`, (c) slope
+`b(p)`.
+
 ![map](figures/transition_map.png)
 
-**Figure 2, the map.** Background: `log10(lambda / mu_bar)`. Lines: `lambda = mu_bar`
-(black), `0.1` and `10 mu_bar` (dotted), and the two levels calibrated on the measured
-FSS (yellow): `lambda = 9 mu_bar` (crossing appears) and `lambda = 99 mu_bar` (`p_c` of
-`lambda = inf`). Markers: measured `eps` (as `(1 - eps) / eps`, same colour scale) and
-the measured status of the pairs 4/6 and 6/8. Panel (c): the shift of `p_c` against
-`lambda / mu_bar` of `N = 4`: the 4/6 crossing appears at `lambda / mu_bar_4 ≈ 4-5`
-(flat) and 7-9 (i.i.d.), and `p_c` reaches its `lambda = inf` value at 72 (flat) and
-163 (i.i.d.).
+**Figure 4, overview** (extrapolated beyond `N = 12` with the fitted slope from the
+last measured point): (a, b) `log10(lambda / mu_bar)` with the lines `lambda = mu_bar`,
+`9 mu_bar`, `99 mu_bar` and the measured status of the pairs 4/6 and 6/8 at fixed `K`;
+(c) `mu_bar(N)`; (d) shift of `p_c` against `lambda / mu_bar` of `N = 4`: the 4/6
+crossing appears at `lambda / mu_bar_4 ≈ 4-5` (flat) and 7-9 (i.i.d.), and `p_c`
+reaches its `lambda = inf` value at 72 (flat) and 163 (i.i.d.).
 
-| `N` | 4 | 6 | 8 | 10 | 12 | 16 | 20 |
-|---|---|---|---|---|---|---|---|
-| i.i.d., `K* = (2^N + 1) / mu_bar` | 39 | 264 | 1650 | 1.4e4 | 9.6e4 | 5.0e6 | 2.6e8 |
-| i.i.d., crossing (`K* / 9`) | 4.3 | 29 | 183 | 1600 | 1.1e4 | 5.5e5 | 2.9e7 |
-| i.i.d., `p_c` of `Delta` (`K* / 99`) | 0.39 | 2.7 | 17 | 144 | 970 | 5.0e4 | 2.6e6 |
-| flat, `K* = 1 / mu_bar` | 2.3 | 4.1 | 6.4 | 14 | 23 | 76 | 250 |
-| flat, crossing | 0.25 | 0.45 | 0.71 | 1.5 | 2.6 | 8.4 | 27 |
-| flat, `p_c` of `Delta` | 0.02 | 0.04 | 0.06 | 0.14 | 0.24 | 0.77 | 2.5 |
+Shots `K` at the boundaries (measured `mu_bar`):
 
-`N >= 12` uses the extrapolated `mu_bar`.
+| `N` | 4 | 6 | 8 | 10 | 12 |
+|---|---|---|---|---|---|
+| i.i.d., `K* = (2^N + 1) / mu_bar` | 39 | 264 | 1700 | 1.3e4 | 7.4e4 |
+| i.i.d., crossing appears (`K* / 9`) | 4.3 | 29 | 190 | 1500 | 8200 |
+| i.i.d., `p_c` of `Delta` (`K* / 99`) | 0.39 | 2.7 | 17 | 135 | 750 |
+| flat, `K* = 1 / mu_bar` | 2.3 | 4.1 | 6.7 | 13 | 18 |
+| flat, crossing appears | 0.25 | 0.45 | 0.74 | 1.5 | 2.0 |
+| flat, `p_c` of `Delta` | 0.02 | 0.04 | 0.07 | 0.13 | 0.18 |
+
+
 
 ## Reading
 
 - `lambda = mu_bar` is **not** where the transition appears: there `eps ≈ 0.5`, and no
   pair crosses. A crossing needs `lambda` about 5 to 10 times `mu_bar`, and the `p_c` of
   `Delta` about 100 times. In shots, the boundary is 10 and 100 times below `K*`.
-- i.i.d. inputs: `K` must stay below `(2^N + 1) / (100 mu_bar) ~ 2^(1.43 N)`, which
+- i.i.d. inputs: `K` must stay below `(2^N + 1) / (100 mu_bar) ~ 2^(1.42 N)`, which
   grows fast; with `K = 500`, the pair 6/8 does not cross (`lambda_8 / mu_bar_8 = 3.4`),
   `N = 10` crosses with a shifted `p_c` and `p_c` of `Delta` needs `N >= 12`.
-- Flat prior: with `K >= 1` the transition is invisible for `N <= 8` and `p_c` of
-  `Delta` needs `N >~ 17` at `K = 1`, `N >~ 25` at `K = 10` (extrapolated `mu_bar`).
+- Flat prior: with `K >= 1` no pair crosses up to `N = 8`; at `N = 10, 12` a crossing
+  needs `K <~ 1.5, 2`, and `p_c` of `Delta` needs `K < 1` at every measured `N`.
 - At fixed `K` and i.i.d. inputs, a finite-size scaling mixes sizes in different
   regimes; it is valid only when the **smallest** size is on the `Delta` side.
 
 ## Limits
 
-- `mu_bar` is measured only up to `N = 10` (10 circuits, `S = 128`) and the map beyond
-  is the fit `2^(-0.425 N)`; `eps` is exact only where the spectra are resolved
-  (`N <= 8`, `lambda >~ 1.8` for `N = 8`).
+- `mu_bar` is measured up to `N = 12`, with a 47 % error at `N = 12` (8 circuits); only
+  figure 4 goes beyond, with the fitted slope. `eps` is exact only where the spectra are
+  resolved (`N <= 8`, `lambda >~ 1.8` for `N = 8`).
 - The two levels (`9 mu_bar`, `99 mu_bar`) are calibrated on `N = 4, 6, 8`. #407 found
   that the `lambda` sufficient for a crossing does not decrease with `N` because the
   gap between the curves of neighbouring sizes also shrinks; the levels may need to
@@ -97,9 +117,23 @@ the measured status of the pairs 4/6 and 6/8. Panel (c): the shift of `p_c` agai
 ## Run
 
     uv run python experiments/transition_map/analyse.py \
-        --born-runs /path/to/born-budget-407/runs
+        --born-runs /path/to/born-budget-407/runs \
+        --moments-runs /path/to/transition-map-416/moments
 
 `--born-runs` holds `haar_N4.json`, `haar_N6.json`, `haar_N8.json` of
 `experiments/born_budget/run.py` (project folder `born-budget-407/runs/`, about 1 GB).
-The per-circuit `d_eff(lambda)` are cached in `cache/` (not committed);
-`--reuse` redraws the figures from `figures/summary.json` (about 4 min otherwise).
+`--moments-runs` holds `haar_N10.json` and `haar_N12.json` with `tr_j`, `tr_j2` per
+circuit (project folder `transition-map-416/moments/`); they replace `mu_bar` of
+`lambda_scale.json` where present. They are `run.py` circuits with the same seeds:
+
+    OMP_NUM_THREADS=1 uv run python experiments/born_budget/run.py --n 10 \
+        --circuits 40 --records 128 --p 0.17
+    OMP_NUM_THREADS=1 uv run python experiments/born_budget/run.py --n 10 \
+        --circuits 10 --records 128 --p 0.12 0.15 0.16 0.18 0.19 0.22
+    uv run python experiments/born_budget/run.py --n 12 --circuits 8 --records 20 \
+        --p 0.17 --workers 1
+
+With several workers, set `OMP_NUM_THREADS=1`: threaded BLAS in each worker
+oversubscribes the cores and was more than 5 times slower here. `N = 12` needs one
+worker (about 8 GB of effects per circuit). The per-circuit `d_eff(lambda)` are cached
+in `cache/` (not committed); `--reuse` redraws the figures from `figures/summary.json`.

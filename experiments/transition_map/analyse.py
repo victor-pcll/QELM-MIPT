@@ -939,37 +939,6 @@ def figure_mu_bar(
 REGIME_COLORS = ("#f4a582", "#fee391", "#92c5de")  # no crossing, shifted, Delta
 
 
-def boundary_band(
-    mu_bar: dict[int, tuple[float, float]], n_axis: np.ndarray, n_boot: int = 2000
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """``mu_bar(N)``: central curve and 16/84 % band from a bootstrap of the fit.
-
-    Measured sizes are log-interpolated; beyond the last one, ``mu_bar`` decays
-    with the slope ``b`` of the fit ``2^(a + b N)`` from the last measured
-    point; the band redraws the fit with each ``mu_bar`` resampled within its
-    error.
-    """
-    measured = sorted(mu_bar)
-    m = np.array([mu_bar[k][0] for k in measured])
-    e = np.array([mu_bar[k][1] for k in measured])
-    a, b, _, _ = weighted_log2_fit(measured, m, e)
-    logm = np.interp(n_axis, measured, np.log2(m))
-    inside = n_axis <= measured[-1]
-    n_last = measured[-1]
-    # Beyond the last size: slope of the fit, anchored on the last measured point.
-    central = np.where(inside, 2.0**logm, m[-1] * 2.0 ** (b * (n_axis - n_last)))
-    rng = np.random.default_rng(416)
-    draws = []
-    for _ in range(n_boot):
-        mm = np.maximum(m + e * rng.normal(size=len(m)), 1e-6)
-        _, bb, _, _ = weighted_log2_fit(measured, mm, e)
-        draws.append(
-            np.where(inside, central, mm[-1] * 2.0 ** (bb * (n_axis - n_last)))
-        )
-    lo, hi = np.percentile(np.array(draws), [16, 84], axis=0)
-    return central, lo, hi
-
-
 def figure_heatmap(mu_bar: dict[int, tuple[float, float]], out: Path) -> dict[str, Any]:
     """Phase diagram in ``(N, K)`` on the measured sizes only.
 
@@ -1172,9 +1141,17 @@ def main() -> None:
     if args.moments_runs is not None:
         for path in sorted(args.moments_runs.glob("haar_N*.json")):
             n = int(path.stem.split("N")[1])
-            m, e, c = mu_bar_from_runs(path)
-            mu_bar[n] = (m, e)
-            n_circuits[str(n)] = c
+            ps = sorted(json.loads(path.read_text())["runs"], key=float)
+            per_p = [mu_bar_from_runs(path, q) for q in ps]
+            ls["mu_bar"][str(n)] = {
+                "p": [float(q) for q in ps],
+                "mean": [v[0] for v in per_p],
+                "err": [v[1] for v in per_p],
+            }
+            if P_MAP in ps:
+                m, e, c = per_p[ps.index(P_MAP)]
+                mu_bar[n] = (m, e)
+                n_circuits[str(n)] = c
     mu_bar = dict(sorted(mu_bar.items()))
     old = args.out / "summary.json"
     if args.reuse and old.exists():
