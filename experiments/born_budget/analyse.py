@@ -40,8 +40,15 @@ from QELM.evaluation.finite_size_scaling import (  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 STYLE = {"ms": 3.2, "lw": 0.9, "elinewidth": 0.8, "capsize": 0}
-LAMBDAS = np.logspace(-2, 2, 25)
-SHOWN = (0.03, 5.0)
+LAMBDAS = np.logspace(-2, 2, 33)
+SMALL = 0.03  # lambda of panel (a) of figure 1
+LAM_B = 3.0  # lambda of panel (b) of figure 1
+LAM_C = (0.25, 100.0)  # lambda range of panel (c)
+INF_X = 300.0  # where lambda = inf is drawn in panel (c)
+P_WINDOW = (0.10, 0.24)  # p of the crossings and collapses
+P_ZOOM = (0.095, 0.245)
+P_DELTA = (0.1685, 0.0022)  # p_c of Delta, T = 4N, N = 4-12 (pc_nu_no_readout)
+NU_DELTA = (1.59, 0.09)  # nu of Delta, same runs
 CONVERGED = 0.9  # d_eff of S/2 records over that of S, min over p
 
 
@@ -64,15 +71,25 @@ def eta_curves(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``p``, mean and error over circuits of ``d_eff(lambda) / (2^N - 1)``.
 
+    ``key`` is ``"mu"`` (all ``S`` records), ``"mu_half"`` (first ``S / 2``)
+    or ``"richardson"``: ``2 d_eff(S) - d_eff(S / 2)`` per circuit, which
+    removes the ``1 / S`` part of the finite-``S`` bias (the bias of
+    ``d_eff(J_S)`` halves when ``S`` doubles, checked with ``S = 4096``).
+
     Returns arrays of shape ``(P,)``, ``(P, L)``, ``(P, L)``.
     """
     n = int(run["n"])
     ps = sorted(run["runs"], key=float)
+
+    def one(r: dict[str, Any]) -> np.ndarray:
+        if key == "richardson":
+            full = effective_dimension(np.array(r["mu"]), lambdas)
+            return 2 * full - effective_dimension(np.array(r["mu_half"]), lambdas)
+        return effective_dimension(np.array(r[key]), lambdas)
+
     mean, err = [], []
     for k in ps:
-        v = np.array(
-            [effective_dimension(np.array(r[key]), lambdas) for r in run["runs"][k]]
-        ) / (2**n - 1)
+        v = np.array([one(r) for r in run["runs"][k]]) / (2**n - 1)
         mean.append(v.mean(axis=0))
         err.append(v.std(axis=0, ddof=1) / np.sqrt(len(v)))
     return np.array([float(k) for k in ps]), np.array(mean), np.array(err)
@@ -93,134 +110,301 @@ def anneal_curve(run: dict[str, Any]) -> Curve:
     )
 
 
-def figure_crossover(spectra: dict[int, dict[str, Any]], out: Path) -> dict[str, Any]:
-    """Figure 1 and its summary."""
+def limit_curve(run: dict[str, Any]) -> Curve:
+    """``f = E[W] / (2^N - 1)``: the exact ``lambda -> inf`` limit of ``lambda eta``.
+
+    ``lambda d_eff(lambda) -> Tr J_S = mean W`` record by record, so this is
+    the limit of the plotted ``lambda eta`` with the same normalisation.
+    """
+    n = int(run["n"])
+    ps = sorted(run["runs"], key=float)
+    per = [
+        np.array([np.mean(r["weight"]) / (2**n - 1) for r in run["runs"][k]])
+        for k in ps
+    ]
+    return (
+        np.array([float(k) for k in ps]),
+        np.array([v.mean() for v in per]),
+        np.array([v.std(ddof=1) / np.sqrt(len(v)) for v in per]),
+    )
+
+
+def window(curve: Curve, lo: float = P_WINDOW[0], hi: float = P_WINDOW[1]) -> Curve:
+    """Points of a curve with ``lo <= p <= hi``."""
+    keep = (curve[0] >= lo - 1e-9) & (curve[0] <= hi + 1e-9)
+    return (curve[0][keep], curve[1][keep], curve[2][keep])
+
+
+def pc_nu_module() -> Any:
+    """The ``pc_nu_no_readout/figures.py`` module (HH fit, region, figure style)."""
+    name = "pc_nu_figures"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(
+        name, HERE.parent / "pc_nu_no_readout" / "figures.py"
+    )
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def hh_collapse(curves: dict[int, Curve]) -> dict[str, float]:
+    """Houdayer-Hartmann collapse: ``p_c``, ``nu``, ``Q_min``, 1.3 ``Q_min`` widths."""
+    mod = pc_nu_module()
+    best = mod.fit(curves, False)
+    wp, wn = mod.region(curves, False, best)
+    return {"p_c": best[0], "nu": best[1], "Q_min": best[2],
+            "p_c_err": wp, "nu_err": wn}  # fmt: skip
+
+
+def figure_crossover(
+    spectra: dict[int, dict[str, Any]], pc_nu_runs: Path, out: Path
+) -> dict[str, Any]:
+    """Figure 1 and its summary.
+
+    (a) ``eta`` at a small ``lambda``; (b) ``lambda eta`` at ``LAM_B`` with its
+    exact ``lambda -> inf`` limit ``E[W] / (2^N - 1)``; (c) the crossing
+    ``p*`` of neighbouring sizes and the Houdayer-Hartmann collapse ``p_c`` of
+    all sizes against ``lambda``, with the ``lambda = inf`` values of the same
+    records and the collapse of ``N = 4`` to 12 (``pc_nu_no_readout``).
+    """
     sizes = list(spectra)
     cols = blues(len(sizes))
-    lam_all = np.unique(np.concatenate([LAMBDAS, SHOWN]))
-    data = {n: eta_curves(spectra[n], lam_all) for n in sizes}
+    lam_all = np.unique(np.concatenate([LAMBDAS, [SMALL, LAM_B]]))
+    raw = {n: eta_curves(spectra[n], lam_all) for n in sizes}
     half = {n: eta_curves(spectra[n], lam_all, "mu_half") for n in sizes}
-    conv = {n: (half[n][1] / np.maximum(data[n][1], 1e-300)).min(axis=0) for n in sizes}
-    fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.6))
-    for k, (ax, lam) in enumerate(zip(axes[:2], SHOWN, strict=True)):
-        j = int(np.argmin(abs(lam_all - lam)))
-        scale = 1.0 if k == 0 else lam
-        for col, n in zip(cols, sizes, strict=True):
-            p, m, e = data[n]
-            ok = conv[n][j] >= CONVERGED
-            ax.errorbar(p, scale * m[:, j], yerr=scale * e[:, j], fmt="o", color=col,
-                        mfc=col if ok else "white", ls="-" if ok else "--",
-                        label=f"N = {n}", **STYLE)  # fmt: skip
-            if k == 1:
-                pa, ya, _ = anneal_curve(spectra[n])
-                ax.plot(pa, ya - 2.0**-n, ":", color=col, lw=0.9)
-        ax.set_xlabel("$p$")
-    axes[0].set_ylabel(r"$\eta(\lambda) = d_{eff}(\lambda) / (2^N - 1)$")
-    axes[1].set_ylabel(r"$\lambda\, \eta(\lambda)$")
-    axes[0].set_title(
-        rf"(a) $\lambda$ = {SHOWN[0]}: rank-dominated, N = 6 above N = 4",
+    conv = {n: (half[n][1] / np.maximum(raw[n][1], 1e-300)).min(axis=0) for n in sizes}
+    # Panels (b) to (d): S -> inf by Richardson, 2 d_eff(S) - d_eff(S / 2).
+    data = {n: eta_curves(spectra[n], lam_all, "richardson") for n in sizes}
+    limit = {n: limit_curve(spectra[n]) for n in sizes}
+    fig, axes = plt.subplots(
+        1, 4, figsize=(21.5, 4.9), gridspec_kw={"width_ratios": [1, 1.1, 1.35, 0.8]}
+    )
+
+    # (a) small lambda: rank-dominated.
+    ax = axes[0]
+    j = int(np.argmin(abs(lam_all - SMALL)))
+    for col, n in zip(cols, sizes, strict=True):
+        p, m, e = raw[n]
+        ok = conv[n][j] >= CONVERGED
+        ax.errorbar(p, m[:, j], yerr=e[:, j], fmt="o", color=col,
+                    mfc=col if ok else "white", ls="-" if ok else "--",
+                    label=f"N = {n}", **STYLE)  # fmt: skip
+    ax.set_xlabel("$p$")
+    ax.set_ylabel(r"$\eta(\lambda) = d_{eff}(\lambda) / (2^N - 1)$")
+    ax.set_title(rf"(a) $\lambda$ = {SMALL}: rank-dominated, larger N above",
+                 fontsize=10.5)  # fmt: skip
+
+    # (b) lambda eta at LAM_B and its lambda -> inf limit, near p_c.
+    ax = axes[1]
+    j = int(np.argmin(abs(lam_all - LAM_B)))
+    for col, n in zip(cols, sizes, strict=True):
+        p, m, e = window((data[n][0], LAM_B * data[n][1][:, j],
+                          LAM_B * data[n][2][:, j]), *P_ZOOM)  # fmt: skip
+        ax.errorbar(p, m, yerr=e, fmt="o-", color=col, label=f"N = {n}", **STYLE)
+        pl, yl, el = window(limit[n], *P_ZOOM)
+        ax.fill_between(pl, yl - el, yl + el, color=col, alpha=0.25, lw=0)
+        ax.plot(pl, yl, ":", color=col, lw=1.0)
+    ax.axvline(P_DELTA[0], color="0.25", lw=0.8)
+    ax.set_xlim(*P_ZOOM)
+    ax.set_xlabel("$p$")
+    ax.set_ylabel(r"$\lambda\, \eta(\lambda) = \lambda\, d_{eff}(\lambda) / (2^N - 1)$")
+    ax.set_title(
+        rf"(b) $\lambda$ = {LAM_B:g}; dotted: $\lambda \to \infty$, $E[W]/(2^N-1)$",
         fontsize=10.5,
     )
-    axes[1].set_title(
-        rf"(b) $\lambda$ = {SHOWN[1]}: crossing, near the $\lambda \to \infty$ limit",
-        fontsize=10.5,
-    )
-    # Crossings of neighbouring sizes against lambda.
+
+    # (c) p*(lambda) of neighbouring sizes and HH collapse p_c(lambda).
     ax = axes[2]
-    summary: dict[str, Any] = {
-        "lambda": lam_all.tolist(),
-        "crossings": {},
-        "s_check": {},
-    }
+    summary: dict[str, Any] = {"lambda": lam_all.tolist(), "crossings": {},
+                               "collapse": {}, "s_check": {}}  # fmt: skip
+    lam_inf = INF_X
     for i, (na, nb) in enumerate(zip(sizes, sizes[1:], strict=False)):
-        xs, es = [], []
-        for j in range(len(lam_all)):
+        ok = np.minimum(conv[na], conv[nb]) >= CONVERGED
+        xs, es = np.full(len(lam_all), np.nan), np.full(len(lam_all), np.nan)
+        for jj in np.flatnonzero(lam_all >= LAM_C[0]).tolist():
             curves: dict[int, Curve] = {
-                n: (data[n][0], data[n][1][:, j], data[n][2][:, j]) for n in (na, nb)
+                n: window((data[n][0], data[n][1][:, jj], data[n][2][:, jj]))
+                for n in (na, nb)
             }
             c = crossings(curves)[(na, nb)]
-            xs.append(np.nan if c is None else c)
-            es.append(crossing_errors(curves, n_boot=100)[(na, nb)] if c else np.nan)
-        xs_a, es_a = np.array(xs), np.array(es)
-        ok = np.minimum(conv[na], conv[nb]) >= CONVERGED
-        ax.errorbar(lam_all[ok], xs_a[ok], yerr=es_a[ok], fmt="o-",
-                    color=cols[i + 1], label=f"N = {na} / {nb}", **STYLE)  # fmt: skip
-        if np.any(~ok):
-            edge = float(lam_all[~ok].max())
-            ax.axvspan(lam_all[0] / 1.2, edge, ymin=0.0 if i == 0 else 0.5,
-                       ymax=0.5 if i == 0 else 1.0, color=cols[i + 1], alpha=0.12,
-                       lw=0)  # fmt: skip
-            ax.text(lam_all[0], 0.02 if i == 0 else 0.28, f"N = {nb}: S-limited",
-                    fontsize=8, color=cols[i + 1], va="center")  # fmt: skip
-        ca = crossings({n: anneal_curve(spectra[n]) for n in (na, nb)})[(na, nb)]
-        if ca is not None:
-            ax.axhline(ca, color=cols[i + 1], ls=":", lw=0.9)
+            if c is not None:
+                xs[jj] = c
+                es[jj] = crossing_errors(curves, n_boot=200)[(na, nb)]
+        # Resolved lambda: filled, solid; S-limited (biased low): open, dashed.
+        bad = np.where(ok, np.nan, xs)
+        last = np.flatnonzero(~ok)
+        if last.size and last[-1] + 1 < len(xs):
+            bad[last[-1] + 1] = xs[last[-1] + 1]  # join the two pieces
+        ax.errorbar(lam_all, bad, yerr=np.where(ok, np.nan, es), fmt="o--",
+                    color=cols[i + 1], mfc="white", **STYLE)  # fmt: skip
+        ax.errorbar(lam_all, np.where(ok, xs, np.nan), yerr=np.where(ok, es, np.nan),
+                    fmt="o-", color=cols[i + 1], label=f"$p^*$, N = {na} / {nb}",
+                    **STYLE)  # fmt: skip
+        lim = {n: window(limit[n]) for n in (na, nb)}
+        ci = crossings(lim)[(na, nb)]
+        ei = crossing_errors(lim, n_boot=200)[(na, nb)] if ci is not None else None
+        if ci is not None:
+            ax.errorbar([lam_inf], [ci], yerr=[ei], fmt="o", color=cols[i + 1],
+                        **STYLE)  # fmt: skip
         summary["crossings"][f"{na}/{nb}"] = {
-            "p_cross": [None if np.isnan(v) else float(v) for v in xs_a],
-            "err": [None if np.isnan(v) else float(v) for v in es_a],
-            "anneal_limit": ca,
+            "p_cross": [None if np.isnan(v) else float(v) for v in xs],
+            "err": [None if np.isnan(v) else float(v) for v in es],
             "converged": ok.tolist(),
+            "lambda_inf": [ci, ei],
         }
+    # Collapse of all sizes where every size is resolved.
+    ok_all = np.min([conv[n] for n in sizes], axis=0) >= CONVERGED
+    rows = []
+    for jj in range(len(lam_all)):
+        if not ok_all[jj] or lam_all[jj] < LAM_C[0]:
+            rows.append((np.nan,) * 4)
+            continue
+        r = hh_collapse({n: window((data[n][0], data[n][1][:, jj], data[n][2][:, jj]))
+                         for n in sizes})  # fmt: skip
+        rows.append((r["p_c"], r["p_c_err"], r["nu"], r["nu_err"]))
+    pcs, pes, nus, nes = (list(v) for v in zip(*rows, strict=True))
+    r_inf = hh_collapse({n: window(limit[n]) for n in sizes})
+    ax.errorbar(lam_all, pcs, yerr=pes, fmt="s-", color="k", ms=4, lw=1.1,
+                elinewidth=1.0, capsize=2, mfc="white",
+                label=f"$p_c$, collapse N = {sizes[0]}-{sizes[-1]}")  # fmt: skip
+    ax.errorbar([lam_inf], [r_inf["p_c"]], yerr=[r_inf["p_c_err"]], fmt="s", color="k",
+                ms=4, elinewidth=1.0, capsize=2, mfc="white")  # fmt: skip
+    summary["collapse"] = {
+        "sizes": sizes, "p_c": pcs, "p_c_err": pes, "nu": nus, "nu_err": nes,
+        "lambda_inf": r_inf,
+    }  # fmt: skip
+    big = {n: window(c) for n, c in anneal_f(pc_nu_runs).items()}
+    if len(big) >= 2:
+        r_big = hh_collapse(big)
+        ax.axhspan(r_big["p_c"] - r_big["p_c_err"], r_big["p_c"] + r_big["p_c_err"],
+                   color="#fdae6b", alpha=0.45, lw=0)  # fmt: skip
+        summary["collapse_lambda_inf_large_N"] = {"sizes": sorted(big), **r_big}
+        # Crossings of all neighbouring sizes at lambda = inf (N up to 12):
+        # where the crossing of the left part of the panel goes as N grows.
+        nb_big = sorted(big)
+        cr_big = crossings(big)
+        er_big = crossing_errors(big, n_boot=200)
+        pairs = {}
+        for k, (na, nb) in enumerate(zip(nb_big, nb_big[1:], strict=False)):
+            v = cr_big.get((na, nb))
+            if v is None:
+                continue
+            ev = er_big[(na, nb)]
+            x = INF_X * 1.13 ** (k + 1)
+            ax.errorbar([x], [v], yerr=[ev], fmt="D", color="#e6550d",
+                        ms=3.5, elinewidth=0.8, mfc="white")  # fmt: skip
+            ax.annotate(f"{na}/{nb}", (x, v), xytext=(3, 0), fontsize=6.5,
+                        textcoords="offset points", color="#e6550d",
+                        rotation=90, va="bottom")  # fmt: skip
+            pairs[f"{na}/{nb}"] = [v, ev]
+        summary["collapse_lambda_inf_large_N"]["crossings"] = pairs
+    ax.axhline(P_DELTA[0], color="0.25", lw=0.8)
+    ax.set_xscale("log")
+    ax.set_xlim(LAM_C[0], INF_X * 2.2)
+    ticks = [0.3, 1, 3, 10, 30, 100]
+    ax.set_xticks(ticks + [INF_X])
+    ax.set_xticklabels([f"{t:g}" for t in ticks] + [r"$\infty$"])
+    ax.minorticks_off()
+    ax.axvline(np.sqrt(LAMBDAS[-1] * INF_X), color="0.6", lw=0.6, ls=(0, (2, 2)))
+    ax.set_ylim(*P_ZOOM)
+    ax.set_xlabel(r"$\lambda$ (Fisher units); $K$ shots of 2-design inputs: "
+                  r"$\lambda = (2^N + 1)/K$")  # fmt: skip
+    ax.set_ylabel("$p^*$, $p_c$")
+    ax.set_title(r"(c) crossing and collapse vs $\lambda$", fontsize=10.5)
+    # (d) nu(lambda) of the collapse.
+    ax = axes[3]
+    ax.errorbar(lam_all, nus, yerr=nes, fmt="s-", color="k", ms=4, lw=1.1,
+                elinewidth=1.0, capsize=2, mfc="white")  # fmt: skip
+    ax.errorbar([lam_inf], [r_inf["nu"]], yerr=[r_inf["nu_err"]], fmt="s", color="k",
+                ms=4, elinewidth=1.0, capsize=2, mfc="white")  # fmt: skip
+    if band_inf := summary.get("collapse_lambda_inf_large_N"):
+        ax.axhspan(band_inf["nu"] - band_inf["nu_err"],
+                   band_inf["nu"] + band_inf["nu_err"], color="#fdae6b", alpha=0.45,
+                   lw=0)  # fmt: skip
+    ax.axhline(NU_DELTA[0], color="0.25", lw=0.8)
+    ax.set_xscale("log")
+    ax.set_xlim(LAM_C[0], INF_X * 1.6)
+    ax.set_xticks(ticks + [INF_X])
+    ax.set_xticklabels([f"{t:g}" for t in ticks] + [r"$\infty$"])
+    ax.minorticks_off()
+    ax.axvline(np.sqrt(LAMBDAS[-1] * INF_X), color="0.6", lw=0.6, ls=(0, (2, 2)))
+    ax.set_xlabel(r"$\lambda$")
+    ax.set_ylabel(r"$\nu$")
+    ax.set_title(r"(d) $\nu$ of the collapse vs $\lambda$", fontsize=10.5)
     for n in sizes:
-        ratio = half[n][1] / np.maximum(data[n][1], 1e-300)
+        ratio = half[n][1] / np.maximum(raw[n][1], 1e-300)
         summary["s_check"][str(n)] = {
             "min_ratio_half_over_full": [float(v) for v in ratio.min(axis=0)]
         }
-    ax.set_xscale("log")
-    ax.axhspan(0.1685 - 0.0022, 0.1685 + 0.0022, color="0.6", alpha=0.35, lw=0)
-    ax.set_xlabel(
-        r"$\lambda$ (units of the Fisher frame $J$); "
-        r"$K$ shots: $\lambda = 1/(K\sigma^2)$"
-    )
-    ax.set_ylabel("crossing $p^*$")
-    ax.set_title(r"(c) crossing of neighbouring sizes vs $\lambda$", fontsize=10.5)
-    ax.set_ylim(0.0, 0.3)
     for a in axes:
         a.tick_params(labelsize=9)
     h1, l1 = axes[0].get_legend_handles_labels()
     h2, l2 = axes[2].get_legend_handles_labels()
     extra = [
-        plt.Line2D([], [], color="0.3", ls=":", lw=0.9),
+        plt.Line2D([], [], color="0.3", ls=":", lw=1.0),
         plt.Line2D([], [], color="0.3", ls="--", marker="o", mfc="white", ms=3.2),
-        matplotlib.patches.Patch(color="0.6", alpha=0.35),
+        matplotlib.patches.Patch(color="#fdae6b", alpha=0.45),
+        plt.Line2D([], [], color="#e6550d", marker="D", mfc="white", ms=3.5, ls="none"),
+        plt.Line2D([], [], color="0.25", lw=0.8),
     ]
+    band = summary.get("collapse_lambda_inf_large_N", {})
+    band_label = (
+        rf"$\lambda = \infty$ collapse, N = {band['sizes'][0]}-{band['sizes'][-1]}"
+        "\n"
+        rf"($p_c$ = {band['p_c']:.4f} ± {band['p_c_err']:.4f}, "
+        rf"$\nu$ = {band['nu']:.2f} ± {band['nu_err']:.2f})"
+        if band
+        else r"$\lambda = \infty$ collapse, larger N"
+    )
     fig.legend(
         h1 + h2 + extra,
         l1 + l2 + [
-            r"dotted: $\lambda \to \infty$ limit, $E[W]/(2^N-1)$" "\nand its crossing",
-            "open markers, dashed: S-limited\n"
-            "(d_eff of S/2 records < 0.9 x S;\nbiased low)",
-            r"$p_c$ of $\Delta$, T = 4N, N = 4-12" "\n(0.1685 ± 0.0022)",
+            r"dotted (b): $\lambda \to \infty$ limit $E[W]/(2^N-1)$" "\n"
+            "(same records), ± 1 s.e.",
+            "open markers, dashed (a, c): S-limited\n"
+            "(d_eff of S/2 records < 0.9 x S; biased low)",
+            band_label,
+            r"$\lambda = \infty$ crossings of neighbouring sizes," "\n"
+            "N = 4 to 12 (E[W]/(2^N-1), pc_nu_no_readout)",
+            rf"$\Delta$, T = 4N, N = 4-12: $p_c$ = {P_DELTA[0]} ± {P_DELTA[1]}"
+            "\n" rf"$\nu$ = {NU_DELTA[0]} ± {NU_DELTA[1]}",
         ],
         loc="center left", bbox_to_anchor=(1.0, 0.5), frameon=False, fontsize=8.8,
         labelspacing=0.9,
     )  # fmt: skip
+    # Circuits per p in the window of the crossings (fewest of them).
+    nc = {
+        n: min(len(v) for k, v in spectra[n]["runs"].items()
+               if P_WINDOW[0] - 1e-9 <= float(k) <= P_WINDOW[1] + 1e-9)
+        for n in sizes
+    }  # fmt: skip
     fig.suptitle(
         "Haar, periodic brickwork, Z measurements, no final readout, T = 4N: "
-        r"Born-weighted Fisher frame $J$, $d_{eff}(\lambda) = Tr[J(J+\lambda)^{-1}]$",
-        fontsize=12,
-    )
+        r"Born-weighted Fisher frame $J$, $d_{eff}(\lambda) = Tr[J(J+\lambda)^{-1}]$"
+        "\n" + ", ".join(f"N = {n}: ≥ {nc[n]} circuits x {spectra[n]['records']} rec."
+                          for n in sizes)
+        + "; (b-d): $d_{eff}$ extrapolated to $S \\to \\infty$, "
+        r"$2 d_{eff}(S) - d_{eff}(S/2)$; error bars: 1 s.e. over circuits, "
+        r"collapse: 1.3 $Q_{min}$",
+        fontsize=11.5,
+    )  # fmt: skip
     fig.tight_layout()
     path = out / "deff_crossover.png"
     fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
     summary["sizes"] = sizes
-    summary["circuits"] = {
-        str(n): len(next(iter(spectra[n]["runs"].values()))) for n in sizes
-    }
+    summary["circuits_min_in_window"] = {str(n): v for n, v in nc.items()}
     summary["records"] = {str(n): spectra[n]["records"] for n in sizes}
+    summary["p_window"] = list(P_WINDOW)
     return summary
 
 
 def figure_anneal(pc_nu_runs: Path, out: Path) -> dict[str, Any]:
     """Figure 2: FSS of ``E[2^-Delta]`` with the style of ``pc_nu_no_readout``."""
-    spec = importlib.util.spec_from_file_location(
-        "pc_nu_figures", HERE.parent / "pc_nu_no_readout" / "figures.py"
-    )
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
+    mod = pc_nu_module()
     mod.LABELS["anneal"] = (
         r"$E[2^{-\Delta}] = (1 + E[W]) / 2^N$",
         r"$E[2^{-\Delta}]$",
@@ -451,14 +635,20 @@ def figure_scale(
     merr = np.array([np.interp(P_C, mom[n][0], mom[n][2]) for n in sizes])
     c.errorbar(ns, mbar, yerr=merr, fmt="o-", color="#08306b", ms=5, lw=1.2,
                capsize=2, label=r"$\bar\mu(N, p_c)$")  # fmt: skip
+    slope, icpt = np.polyfit(ns, np.log2(mbar), 1)
+    c.plot(ns, 2 ** (icpt + slope * ns), ":", color="#08306b", lw=0.9,
+           label=rf"fit $\bar\mu \propto 2^{{{slope:.2f} N}}$")  # fmt: skip
+    summary["mu_bar_slope_log2_per_qubit"] = float(slope)
     la = []
     for n in resolved:
         v = summary["lambda_alpha"][str(n)]
         pv = np.array(v["p"])
         yv = np.array([np.nan if x is None else x for x in v["value"]], dtype=float)
         good = np.isfinite(yv)
-        bracket = good.any() and pv[good].min() <= P_C <= pv[good].max()
-        la.append(float(np.interp(P_C, pv[good], yv[good])) if bracket else np.nan)
+        k = int(np.searchsorted(pv, P_C))  # pv[k - 1] < P_C <= pv[k]
+        bracket = 0 < k < len(pv) and good[k - 1] and good[k]
+        la.append(float(np.interp(P_C, pv[k - 1 : k + 1], yv[k - 1 : k + 1]))
+                  if bracket else np.nan)  # fmt: skip
     c.plot(resolved, la, "s--", color="#4292c6", mfc="white", ms=5, lw=1.0,
            label=r"$\lambda_\alpha(N, p_c)$ (resolved N)")  # fmt: skip
     f_big = anneal_f(pc_nu_runs)
@@ -499,10 +689,14 @@ def figure_scale(
     c.set_title(r"(c) when the crossing appears, against $N$", fontsize=10.5)
     for ax in (a, b, c):
         ax.tick_params(labelsize=9)
-    handles, names = a.get_legend_handles_labels()
+    handles: list[Any] = [
+        plt.Line2D([], [], color=cols[n], marker="o", ms=3.2, lw=1.0) for n in sizes
+    ]
+    names = [f"N = {n}" for n in sizes]
     handles += [
         plt.Line2D([], [], color="0.3", ls="--", lw=1.0),
         plt.Line2D([], [], color="#08306b", marker="o", ms=5, lw=1.2),
+        plt.Line2D([], [], color="#08306b", ls=":", lw=0.9),
         plt.Line2D([], [], color="#4292c6", marker="s", mfc="white", ms=5, ls="--"),
         plt.Line2D([], [], color="#e6550d", lw=3),
         plt.Line2D([], [], color="#e6550d", marker="v", ms=7, ls="none"),
@@ -513,6 +707,7 @@ def figure_scale(
         r"$\bar\mu(N, p_c)$, unbiased"
         "\n"
         r"($\lambda d_{eff} \geq Tr J\,(1 - \bar\mu/\lambda)$)",
+        rf"fit: $\bar\mu(N, p_c) \propto 2^{{{slope:.2f}\,N}}$",
         r"$\lambda_\alpha(N, p_c)$: $\alpha = 1/2$",
         "measured onset of the crossing\n(N, N + 2), last no / first yes",
         "onset: upper bound only\n(smaller lambda S-limited)",
@@ -557,8 +752,9 @@ def main() -> None:
     if a.runs_hi is not None:
         for n, run in load_spectra(a.runs_hi).items():
             spectra[n] = run  # more records per circuit: resolved to smaller lambda
-    dense = {n: r for n, r in spectra.items() if r["records"] >= 1024}
-    s1 = figure_crossover(dense, a.out)
+    # Figure 1 uses the S = 1024 runs (more circuits); figure 3 the high-S ones.
+    dense = {n: r for n, r in load_spectra(a.runs).items() if r["records"] >= 1024}
+    s1 = figure_crossover(dense, a.pc_nu_runs, a.out)
     (a.out / "deff_crossover.json").write_text(json.dumps(s1, indent=2) + "\n")
     s3 = figure_scale(spectra, s1, a.pc_nu_runs, a.out)
     (a.out / "lambda_scale.json").write_text(json.dumps(s3, indent=2) + "\n")

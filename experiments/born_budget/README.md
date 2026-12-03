@@ -29,27 +29,53 @@ shots `K` brings the learnability transition back.
   biased low once `lambda` is not much larger than `Tr J / S`; the spectrum of the
   first `S / 2` records is stored too, and a point is called **S-limited** when
   `d_eff(S/2) < 0.9 d_eff(S)` at some `p`.
-- **Data**: `N = 4, 6, 8` with 256, 128, 16 circuits per `p` (12 values of `p`),
-  about 2 h on 4 cores. The FSS of the `K << 2^N` limit uses the larger runs of
+- **Data**: `N = 4, 6, 8` with 1024, 384, 48 circuits per `p` on `0.10 <= p <= 0.24`
+  (step 0.01) and 256, 128, 16 circuits on the coarse grid `0.04` to `0.40`, `S = 1024`
+  records (about 4 h on 4 cores); the first 16 circuits of `N = 8` again with
+  `S = 4096` records for 8 values of `p` (`runs_s4096/`, about 5 h, figure 3 only); `N = 10` with 10 circuits and `S = 128` records for 6 values of `p`
+  (only the moments of `J`, about 2.5 h). The FSS of the `K << 2^N` limit uses the larger runs of
   `experiments/pc_nu_no_readout` (`N = 4` to 12, `T = 4N`).
 
 ## Results
 
 ![crossover](figures/deff_crossover.png)
 
-**Figure 1.** (a) `eta = d_eff / (2^N - 1)` at `lambda = 0.03`: rank-dominated, the
-larger size is above at every `p` (`N = 6` is S-limited, i.e. a lower bound, and still
-above `N = 4`). (b) `lambda eta` at `lambda = 5`: the sizes cross, and the curves sit
-just under their `lambda -> infinity` limit `E[W] / (2^N - 1)` (dotted). (c) Crossing of
-neighbouring sizes against `lambda`; shaded: S-limited range.
+**Finite-`S` bias.** `d_eff(J_S)` is biased low, and the bias halves when `S` doubles
+(checked on the 16 circuits of `N = 8` with `S = 512` to 4096). Panels (b) to (d)
+therefore use the Richardson value `2 d_eff(S) - d_eff(S / 2)` per circuit: from
+`S = 1024` it reproduces `d_eff` at `S = 4096` within 0.5 % at `lambda = 1` and 0.1 %
+at `lambda >= 3`. Without it, `N = 8` sits 2 to 3 % low at `lambda = 3` even where the
+`S / 2` criterion calls it resolved, which is as large as the gap between `N = 6`
+and 8.
 
-- `N = 4 / 6`: no crossing for `lambda <= 0.3`; from `lambda ≈ 0.5` a crossing appears
-  near `p ≈ 0.06` and climbs with `lambda` (0.10 at 1.5, 0.13 at 10) to 0.17 at
-  `lambda >= 30`, the value of the `E[2^-Delta]` crossing on the larger runs (0.174).
-- `N = 6 / 8`: resolved only for `lambda >= 2`; the crossing is 0.18 to 0.17 there,
-  flat for `lambda >= 5`, equal to the crossing of `E[W]` on the same circuits.
-- The `lambda` at which a crossing appears grows with `N` (about 0.5 for 4/6, at least
-  2 for 6/8). Below it the min-cut rank wins; above it the curves follow `E[W]`.
+**Figure 1.** (a) `eta = d_eff / (2^N - 1)` at `lambda = 0.03` (raw `S = 1024`):
+rank-dominated, the larger size is above at every `p`. (b) `lambda eta` at `lambda = 3`
+near `p_c`, with its exact `lambda -> infinity` limit `E[W] / (2^N - 1)` from the same
+records (dotted, ±1 s.e.). (c) Crossing `p*` of neighbouring sizes and
+Houdayer-Hartmann collapse `p_c` of `N = 4, 6, 8` (1.3 `Q_min`) against `lambda`, both
+on `0.10 <= p <= 0.24`; at `lambda = infinity`, the same observables on the same
+records, the crossings of neighbouring sizes `N = 4` to 12 (diamonds) and the collapse
+of `N = 4` to 12 (band) of `E[W] / (2^N - 1)` from `pc_nu_no_readout`. (d) `nu` of the
+collapse.
+
+| `lambda` | 3 | 10 | 30 | 100 | `infinity` (same runs) | `infinity`, `N = 4` to 12 |
+|---|---|---|---|---|---|---|
+| `p_c`, collapse | 0.131 ± 0.006 | 0.147 ± 0.005 | 0.156 ± 0.005 | 0.159 ± 0.005 | 0.160 ± 0.005 | 0.1645 ± 0.0030 |
+| `nu`, collapse | 1.05 ± 0.15 | 1.44 ± 0.21 | 1.60 ± 0.22 | 1.68 ± 0.22 | 1.73 ± 0.25 | 1.67 ± 0.15 |
+| `p*`, 4/6 | 0.132 ± 0.013 | 0.146 ± 0.006 | 0.155 ± 0.007 | 0.157 ± 0.006 | 0.158 ± 0.006 | 0.155 ± 0.005 |
+
+- `p_c(lambda)` and `nu(lambda)` rise smoothly with `lambda` and reach their
+  `lambda = infinity` values (the Born-averaged Rényi-2 weight `E[W]`) for
+  `lambda >~ 30`, i.e. `lambda >> mu_bar`. At `lambda = 3` the collapse sits at 0.13:
+  a finite `lambda` gives a **lower** `p_c`, not the MIPT value.
+- At `lambda = infinity` the collapse of `N = 4` to 8 (0.160 ± 0.005) agrees with that of
+  `N = 4` to 12 (0.1645 ± 0.0030) and, at 1.5 sigma, with `p_c` of `Delta`
+  (0.1685 ± 0.0022). The crossings of neighbouring sizes drift with `N` (0.155, 0.168,
+  0.172, 0.167 from 4/6 to 10/12): the `N <= 8` value is the small-size one.
+- The 6/8 crossing is ill-defined: with 48 circuits the two curves stay within their
+  error bars over most of `0.15 <= p <= 0.24` (panel b), the first sign change jumps
+  between 0.15 and 0.17, and its bootstrap error is 0.01 to 0.02. The collapse uses all
+  points and is the estimate to quote.
 
 ![anneal](figures/haar_anneal_T4N.png)
 
@@ -70,19 +96,72 @@ Houdayer-Hartmann optimum `p_c = 0.1707 ± 0.0018`, `nu = 1.60 ± 0.08` (half-wi
 - **What does not hold** in the proposed text: the ghost directions of the min cut are
   not at `1e-15`; at `N <= 8` the spectrum of `J` is spread over `O(0.01 - 1)`, and a
   small `lambda` (`<= 0.3` for `N = 4, 6`) still counts them: no crossing. The
-  crossover `lambda` grows with `N`. And `nu = 1.6` is the small-size value of
+  crossover scale `mu_bar` decreases with `N` (next section). And `nu = 1.6` is the small-size value of
   `Delta`, not a confirmation of the literature `nu ≈ 1.3`.
-- **Limits**: exact spectra only up to `N = 8` (16 circuits, S-limited below
-  `lambda ≈ 2`); the claim `lambda d_eff ≈ E[W]` for `lambda >> mu_max` is exact, and
+- **Limits**: exact spectra only up to `N = 8` (48 circuits near `p_c`, S-limited
+  below `lambda ≈ 1.8` with `S = 1024` after the Richardson correction); the claim `lambda d_eff ≈ E[W]` for `lambda >> mu_max` is exact, and
   `mu_max` of `J_S` is 1.0 to 1.6 here.
+
+## When does the crossing appear? (`figures/lambda_scale.png`)
+
+![lambda scale](figures/lambda_scale.png)
+
+**Exact bound.** Since `lambda / (mu + lambda) >= 1 - mu / lambda`,
+
+    0 <= 1 - lambda d_eff(lambda) / Tr J <= mu_bar / lambda,   mu_bar = Tr J^2 / Tr J,
+
+and for the circuit average the same holds with `mu_bar = E[Tr J^2] / E[Tr J]`. `Tr J^2 =
+E[(c . c')^2]` over two independent records, so `mu_bar` has an unbiased estimator
+(`frame_moments`, mean of the squared off-diagonal Gram entries) that does not suffer
+from the S-limitation of the spectrum: it is measured up to `N = 10`.
+
+**Figure 3.** (a) `alpha(lambda) = -d ln E[d_eff] / d ln lambda` at `p = 0.16`: 0 when
+`d_eff` counts the rank, 1 when `lambda d_eff = Tr J`; dotted: `mu_bar(N)`. (b)
+`mu_bar(N, p)` (dots, `N = 4` to 10) and `lambda_alpha(N, p)`, where `alpha = 1/2`
+(open squares, only where resolved). (c) Against `N`, at `p_c = 0.17`: `mu_bar`, the
+measured onset of the crossing of `(N, N + 2)` (bar: last `lambda` without / first with
+a crossing; triangle: upper bound, smaller `lambda` S-limited), and the `lambda` that
+the exact bound proves sufficient for a crossing (diamonds; it uses
+`f = E[W] / (2^N - 1)` of the `pc_nu_no_readout` runs, lowered by two error bars).
+
+| | `N = 4` | 6 | 8 | 10 |
+|---|---|---|---|---|
+| `mu_bar(N, p_c)` | 0.44 | 0.25 | 0.15 | 0.072 |
+
+| pair | 4/6 | 6/8 | 8/10 |
+|---|---|---|---|
+| measured onset (crossing in `0.10 <= p <= 0.24`) | 1.8 to 2.4 | <= 1.8 | not measurable |
+| sufficient `lambda` (exact bound) | 9.5 | 11.6 | 8.2 |
+
+- `mu_bar(N, p_c)` decreases like `2^(-0.43 N)` from `N = 4` to 10: at fixed `lambda`,
+  `lambda d_eff` gets closer to `E[W]` as `N` grows.
+- The onset is now read inside `0.10 <= p <= 0.24` and on the bias-corrected `d_eff`.
+  The earlier 4/6 onset (0.32 to 0.46) was a crossing near `p = 0.06`, far from `p_c`,
+  and the earlier 6/8 crossing at `lambda = 0.32` (`S = 4096` for `N = 8` against a
+  biased `S = 1024` for `N = 6`, `p = 0.150 ± 0.03`) is not confirmed: 6/8 is
+  S-limited below `lambda ≈ 1.8` and crosses there. Within these limits the onset
+  does not grow from 4/6 to 6/8, but this rests on one upper bound.
+- The sufficient `lambda` of the bound stays near 10 (it is conservative: the bound
+  takes every eigenvalue at the worst place); it does not decrease, because the gap
+  between the `E[W]` curves of neighbouring sizes also shrinks.
+- This is a crossover in `lambda`, not a transition: nothing is singular in `lambda`.
 
 ## Run
 
     uv run python experiments/born_budget/run.py --n 4 --circuits 256 --records 1024
     uv run python experiments/born_budget/run.py --n 6 --circuits 128 --records 1024
     uv run python experiments/born_budget/run.py --n 8 --circuits 16 --records 1024
+    P="0.10 0.11 0.12 0.13 0.14 0.15 0.16 0.17 0.18 0.19 0.20 0.21 0.22 0.23 0.24"
+    uv run python experiments/born_budget/run.py --n 4 --circuits 1024 --p $P
+    uv run python experiments/born_budget/run.py --n 6 --circuits 384 --p $P
+    uv run python experiments/born_budget/run.py --n 8 --circuits 48 --p $P
+    uv run python experiments/born_budget/run.py --n 8 --circuits 16 --records 4096 \
+        --out experiments/born_budget/runs_s4096 --p 0.08 0.12 0.14 0.16 0.18 0.20 0.22 0.25
+    uv run python experiments/born_budget/run.py --n 10 --circuits 10 --records 128 \
+        --p 0.10 0.14 0.17 0.20 0.24 0.30
     uv run python experiments/born_budget/analyse.py \
+        --runs-hi experiments/born_budget/runs_s4096 \
         --pc-nu-runs experiments/pc_nu_no_readout/runs
 
-The spectra (`runs/`, about 80 MB) are not committed; they are in the project folder
-`born-budget-407/runs`.
+The spectra (`runs/`, `runs_s4096/`) are not committed; they are in the project folder
+`born-budget-407/`.

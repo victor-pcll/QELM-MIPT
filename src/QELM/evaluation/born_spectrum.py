@@ -135,7 +135,7 @@ def sample_effects(
         b = min(batch, records - start)
         k = _evolve(circuit, b, rng, dtype)
         # k: (b, dim_out, dim_in), Tr k^dagger k = 1.
-        out[start : start + b] = np.einsum("boi,boj->bij", k.conj(), k)
+        out[start : start + b] = np.matmul(k.conj().transpose(0, 2, 1), k)
     return out
 
 
@@ -158,19 +158,21 @@ def _evolve(
             if b == a + 1:
                 k = np.matmul(g, k.reshape(2**a, 4, -1)).reshape(dim, dim, batch)
             else:  # the bond (n - 1, 0): gate basis |q_{n-1} q_0>
-                v = k.reshape(2, 2 ** (n - 2), 2, -1)
-                k = np.einsum("ABab,bmar->BmAr", g.reshape(2, 2, 2, 2), v).reshape(
+                # out[B, m, A, r] = sum_{a, b} g[(A, B), (a, b)] v[b, m, a, r]
+                v = k.reshape(2, 2 ** (n - 2), 2, -1).transpose(0, 2, 1, 3)
+                g_ba = g.reshape(2, 2, 2, 2).transpose(1, 0, 3, 2).reshape(4, 4)
+                w = np.matmul(g_ba, v.reshape(4, -1)).reshape(2, 2, 2 ** (n - 2), -1)
+                k = np.ascontiguousarray(w.transpose(0, 2, 1, 3)).reshape(
                     dim, dim, batch
                 )
         for site in np.flatnonzero(circuit.mask[t]).tolist():
             v = k.reshape(2**site, 2, -1, batch)
             zero = v[:, 0]
-            p0 = np.einsum("xyb,xyb->b", zero.conj(), zero).real
+            p0 = np.einsum("xyb,xyb->b", zero.conj(), zero).real.astype(np.float64)
             one = rng.random(batch) >= p0  # outcome 1; the norm of each copy is 1
-            v[:, 0, :, np.flatnonzero(one)] = 0.0
-            v[:, 1, :, np.flatnonzero(~one)] = 0.0
-            norm = np.where(one, 1.0 - p0, p0)
-            k /= np.sqrt(np.maximum(norm, 1e-300))
+            # Project on the outcome and renormalise, one pass over each half.
+            v[:, 0] *= np.where(one, 0.0, 1.0 / np.sqrt(np.maximum(p0, 1e-300)))
+            v[:, 1] *= np.where(one, 1.0 / np.sqrt(np.maximum(1.0 - p0, 1e-300)), 0.0)
     return np.ascontiguousarray(np.moveaxis(k, 2, 0))
 
 
