@@ -176,3 +176,49 @@ def test_min_cut_of_one_measurement() -> None:
     masks = np.zeros((n, n), dtype=bool)
     masks[1, 2] = True
     assert mincut_bits(masks) == n + 1
+
+
+def _mid_span_dim(n: int, masks: np.ndarray, seed: int) -> int:
+    """Exact dimension of the Haar effect span of the mid-circuit record."""
+    from QELM.evaluation import fourier_framework as ff
+    from QELM.evaluation import r2_budget as rb
+
+    circuit = ff.draw_circuit(
+        n, masks.shape[0], 0.0, "haar", np.random.default_rng(seed)
+    )
+    rows = rb.effect_basis(ff.with_mask(circuit, masks), final=False)
+    return len(rows)  # the identity included
+
+
+def test_mid_record_min_cut_end_points() -> None:
+    n = 5
+    assert mincut_bits(np.zeros((2 * n, n), dtype=bool), final=False) == 0
+    one = np.zeros((2 * n, n), dtype=bool)
+    one[3, 2] = True
+    assert mincut_bits(one, final=False) == 1
+
+
+def test_mid_record_traces_out_gates_with_no_future_record() -> None:
+    # Sites 0 and 1 measured together, then their gate and a re-measurement
+    # of site 0: the last bit is a function of the earlier record (rank 4).
+    n = 3
+    masks = np.zeros((6, n), dtype=bool)
+    masks[4, :2] = True
+    masks[5, 0] = True
+    assert mincut_bits(masks, final=False) == 2
+    assert _mid_span_dim(n, masks, 0) == 4
+
+
+@pytest.mark.parametrize("n", [3, 4])
+def test_mid_record_min_cut_bounds_and_mostly_matches_haar(n: int) -> None:
+    rng = np.random.default_rng((n, 3901))
+    hits = total = 0
+    for _ in range(12):
+        u = rng.random((2 * n, n))
+        for p in (0.08, 0.15, 0.3):
+            dim = _mid_span_dim(n, u < p, int(rng.integers(1 << 30)))
+            bound = 2 ** mincut_bits(u < p, final=False)
+            assert 0.75 * bound <= dim <= bound
+            hits += dim == bound
+            total += 1
+    assert hits >= 0.9 * total

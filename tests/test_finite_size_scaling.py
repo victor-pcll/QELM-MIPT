@@ -14,6 +14,7 @@ from QELM.evaluation.finite_size_scaling import (
     hh_quality,
     hh_terms,
     quality_map,
+    quality_region,
 )
 
 
@@ -131,3 +132,35 @@ def test_hh_quality_is_minimal_near_the_true_pair() -> None:
     assert hh_quality(curves, 0.17, 1.3) > 50 * best
     assert hh_quality(curves, 0.16, 2.0) > 50 * best
     assert hh_quality(curves, 0.16, 0.0) == float("inf")
+
+
+def test_quality_region_single_valley() -> None:
+    p_cs = np.linspace(0.10, 0.20, 11)
+    nus = np.linspace(1.0, 2.0, 11)
+    a, b = np.meshgrid(p_cs, nus, indexing="ij")
+    q = 1.0 + ((a - 0.15) / 0.02) ** 2 + ((b - 1.5) / 0.2) ** 2
+    reg = quality_region(p_cs, nus, q, q_min=1.0, factor=1.3)
+    # q <= 1.3 means |p_c - 0.15| <= 0.011 on the axis: grid points 0.14-0.16.
+    assert reg.p_c_half == pytest.approx(0.01)
+    assert reg.nu_half == pytest.approx(0.1)
+    assert not reg.touches_edge
+    assert reg.islands == 1
+
+
+def test_quality_region_islands_and_edge() -> None:
+    p_cs = np.arange(5.0)
+    nus = np.arange(4.0)
+    q = np.full((5, 4), 10.0)
+    q[0, 1] = 1.0  # on the border
+    q[3, 2] = 1.2  # a second, separate piece
+    reg = quality_region(p_cs, nus, q, q_min=1.0)
+    assert reg.islands == 2
+    # Diagonal neighbours are one piece; a piece below min_fraction is ignored.
+    q[1, 2] = 1.1
+    assert quality_region(p_cs, nus, q, q_min=1.0).islands == 2
+    assert quality_region(p_cs, nus, q, q_min=1.0, min_fraction=0.5).islands == 1
+    assert reg.touches_edge
+    assert reg.p_c_half == pytest.approx(1.5)
+    assert reg.nu_half == pytest.approx(0.5)
+    with pytest.raises(ValueError):
+        quality_region(p_cs, nus, q[:, :3], q_min=1.0)

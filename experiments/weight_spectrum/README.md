@@ -136,6 +136,29 @@ error is below 30 %.
   Clifford give the same xi at N = 8 and N = 10 at every p: at these sizes the
   tail is set by the box, and no asymptotic xi can be measured for Haar.
 
+**Collapse of xi / N (`xi_collapse.png`, `xi_collapse_windows.png`, `xi_collapse.py`, #401).**
+`xi_tail` / N is flat (about 0.27) below p_c and falls to 0 above, so it is
+a dimensionless order parameter. The collapse `xi / N = F((p - p_c) N^(1/nu))`
+uses the exact Houdayer-Hartmann quality `Q` and the projected half-widths of
+`Q <= 1.3 Q_min` as error bars, as for Delta (#385).
+- Main fit, N = 64, 128, 256, 0.15 <= p <= 0.25: p_c = 0.1625 ± 0.0011,
+  nu = 1.12 ± 0.05, Q_min = 0.85 (the curves collapse within their bootstrap
+  errors). Larger than the 1.05 of the window fit, but 1.31 is outside the
+  1.3 Q_min region.
+- Robustness: over 7 windows and 3 size sets nu goes from 1.06 to 1.38. The
+  windows with Q_min near 1 give 1.09 to 1.14 (N = 64-256), 1.13 to 1.18
+  (64-512) and 1.17 to 1.21 (128-512): nu grows when N = 64 is dropped, and
+  p_c moves from 0.1625 towards 0.1606. With N = 128, 256, 512 the main
+  window gives nu = 1.21 ± 0.07, 1.5 bars from 1.31. Windows that start at
+  p = 0.10 have Q_min of 2 to 4 (the bump of `xi / N` near p = 0.15 does not
+  scale) and are not used.
+- Reading: `xi / N` gives the same p_c as Delta, and a nu that is 1.1 to 1.2
+  at these sizes, drifting up with N. That is consistent with corrections to
+  scaling and with nu ≈ 1.3, but it does not confirm it: N = 512 has only 23
+  values of p and 200 circuits, and the 1.3 Q_min bars are not a statistical
+  confidence interval. `xi` itself depends on the ansatz
+  `ell^-2 exp(-ell / xi)` that defines `xi_tail`.
+
 **Mass, length and the decoder (`bridge.png`, `bridge.py`).** One figure from
 the runs above.
 - (a) The mass of an element of length ell is `2 + 3/4 (ell - 2)` at every p:
@@ -205,6 +228,7 @@ one generator, not for the elements of the group.
     uv run python experiments/weight_spectrum/figures.py
     uv run python experiments/weight_spectrum/lengths.py
     uv run python experiments/weight_spectrum/xi_tail.py
+    uv run python experiments/weight_spectrum/xi_collapse.py
     uv run python experiments/weight_spectrum/kstar.py --n 10 --circuits 300
     uv run python experiments/weight_spectrum/kstar_figure.py
     uv run python experiments/weight_spectrum/mass.py --n 64 --samples 200 --ell-max 32
