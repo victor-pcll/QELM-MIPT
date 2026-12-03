@@ -307,10 +307,12 @@ def figure_fss(rows: dict[str, Any], out: Path) -> None:
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(15.5, 4.3))
     for src, col, mk, lab in (("mc", DARK, "o", "Monte Carlo (i.i.d.)"),
                               ("theory", "#6baed6", "s",
-                               "exact formula (i.i.d.)")):  # fmt: skip
+                               "exact formula (i.i.d.)"),
+                              ("theory_flat", "#d94801", "D",
+                               "exact formula (flat, formal)")):  # fmt: skip
         ks = np.array(SHOTS, float)
         r = [rows[src][str(k)] for k in SHOTS]
-        shift = 1.06 if src == "theory" else 1.0
+        shift = {"mc": 1.0, "theory": 1.06, "theory_flat": 0.94}[src]
         pc = np.array([x["p_c"] for x in r])
         dpc = np.array([x.get("p_c_err", np.nan) for x in r])
         nu = np.array([x["nu"] for x in r])
@@ -351,8 +353,9 @@ def figure_fss(rows: dict[str, Any], out: Path) -> None:
         ax.set_xticks(SHOTS, [str(k) for k in SHOTS])
         ax.minorticks_off()
     fig.suptitle("Finite-size scaling of the flat-task learnability, "
-                 "i.i.d. Haar inputs, "
-                 r"$\lambda = (2^N+1)/K$, N = 4, 6, 8, $0.10 \leq p \leq 0.24$",
+                 "i.i.d. inputs and flat prior, "
+                 r"$\lambda = (2^N+1)/K$ or $1/K$, N = 4, 6, 8, "
+                 r"$0.10 \leq p \leq 0.24$",
                  fontsize=12)  # fmt: skip
     fig.tight_layout()
     fig.savefig(out / "fss_vs_shots.png", dpi=200, bbox_inches="tight")
@@ -384,7 +387,7 @@ def figure_method(
     ratios = {"width_ratios": [1, 1, 1.12]}
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(16.5, 4.6), gridspec_kw=ratios)
     ylab = r"$Y = R^2 / R^2_{pure}$"
-    ins = a.inset_axes([0.08, 0.56, 0.4, 0.4])  # rising curves: top left is empty
+    ins = a.inset_axes([0.57, 0.07, 0.4, 0.4])  # rising curves: bottom right is empty
     lo, hi = pc - 0.02, pc + 0.02
     zoom = []
     for col, n in zip(cols, sizes, strict=True):
@@ -500,11 +503,9 @@ def main() -> None:
             {n: mc_curve(mc[n], k, lam_of(n, k, "iid")) for n in mc}
         )
         rows["theory"][str(k)] = fss_row({n: theory_curve(th, n, "iid", k) for n in mc})
-        flat = {n: window(theory_curve(th, n, "flat", k)) for n in mc}
-        cr = crossings(flat)
-        rows["theory_flat"][str(k)] = {
-            "crossings": {f"{x}/{y}": v for (x, y), v in cr.items()}
-        }
+        rows["theory_flat"][str(k)] = fss_row(
+            {n: theory_curve(th, n, "flat", k) for n in mc}
+        )
         mis = {n: mc_curve(mc[n], k, lam_of(n, k, "flat")) for n in mc}
         rows["mc_flat_lambda"][str(k)] = {
             str(n): {"Y_min": float(c[1].min()), "Y_max": float(c[1].max())}

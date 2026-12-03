@@ -2008,3 +2008,18 @@ experiments/fisher_anatomy/overnight.sh          # about 9 h on 4 cores, resumab
 uv run python experiments/fisher_anatomy/analyse.py \
     --born-runs experiments/born_budget/runs
 ```
+
+## `synthetic_tasks/` — the transition as a learnability transition of flat tasks (#418)
+
+Flat Gaussian Pauli targets decoded from `K` Born shots of Haar input states by
+the ridge `(J_S + lambda)^-1 phi / K`, with `lambda = (2^N + 1)/K` (i.i.d.) or
+`1/K` (flat); test `R^2` against `p` and its exact second-moment formula. See
+`synthetic_tasks/README.md`.
+
+```bash
+uv run python experiments/synthetic_tasks/run.py --n 4 --circuits 512 --states 64
+uv run python experiments/synthetic_tasks/run.py --n 6 --circuits 128 --states 32
+uv run python experiments/synthetic_tasks/run.py --n 8 --circuits 24 --states 16  # about 3 h
+uv run python experiments/synthetic_tasks/analyse.py \
+    --born-runs experiments/born_budget/runs
+```
