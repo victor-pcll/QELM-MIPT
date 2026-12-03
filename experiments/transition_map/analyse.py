@@ -36,6 +36,7 @@ from typing import Any
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.patheffects as pe  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
@@ -48,7 +49,6 @@ from QELM.evaluation.finite_size_scaling import (  # noqa: E402
 from QELM.evaluation.transition_map import (  # noqa: E402
     PRIORS,
     Prior,
-    deficit_bounds,
     deficit_estimate,
     fit_log2_mu_bar,
     mu_bar_model,
@@ -297,7 +297,7 @@ def calibrate(
 def figure_fss(fss: dict[str, dict[str, Any]], inf: dict[str, Any], out: Path) -> None:
     """``p^*``, ``p_c``, ``nu`` and ``Q_min`` of the collapse at fixed ``K``."""
     fig, axes = plt.subplots(
-        1, 3, figsize=(17.5, 4.7), gridspec_kw={"width_ratios": [1, 1, 1]}
+        1, 3, figsize=(17.0, 4.7), gridspec_kw={"width_ratios": [1, 1, 0.8]}
     )
     cols = blues(len(SIZES))
     pc_inf = inf["collapse"]
@@ -363,8 +363,19 @@ def figure_fss(fss: dict[str, dict[str, Any]], inf: dict[str, Any], out: Path) -
                 fontsize=8.5,
                 color="#a63603",
             )
+        else:
+            k_fail = min(k for k, q in zip(ks, qm, strict=True) if q > Q_MAX)
+            ax.axvspan(k_fail, 300.0, color="#fdd0a2", alpha=0.45, lw=0)
+            ax.text(
+                k_fail * 1.15,
+                0.176,
+                "collapse fails:\nN = 4 in the rank\nregime, N = 8 not",
+                fontsize=8.5,
+                color="#a63603",
+                va="top",
+            )
         ax.set_xscale("log")
-        ax.set_xlim(ks.min(), ks.max())
+        ax.set_xlim(ks.min(), ks.max() if prior == "flat" else 300.0)
         ax.set_ylim(0.095, 0.185)
         ax.set_xlabel("shots $K$ per input")
         ax.set_ylabel("$p^*$, $p_c$")
@@ -372,7 +383,6 @@ def figure_fss(fss: dict[str, dict[str, Any]], inf: dict[str, Any], out: Path) -
             f"({'ab'[PRIORS.index(prior)]}) {PRIOR_LABEL[prior]}", fontsize=10.5
         )
     ax = axes[2]
-    tw = ax.twinx()
     colors = {"flat": "#d94801", "iid": "#08519c"}
     for prior in PRIORS:
         f = fss[prior]
@@ -398,7 +408,6 @@ def figure_fss(fss: dict[str, dict[str, Any]], inf: dict[str, Any], out: Path) -
             mfc="white",
             label=rf"$\nu$, {prior}",
         )
-        tw.plot(ks, q, ":", color=colors[prior], lw=1.2, label=rf"$Q_{{min}}$, {prior}")
     ax.axhspan(
         pc_inf["nu"] - pc_inf["nu_err"],
         pc_inf["nu"] + pc_inf["nu_err"],
@@ -408,15 +417,12 @@ def figure_fss(fss: dict[str, dict[str, Any]], inf: dict[str, Any], out: Path) -
     )
     ax.axvline(1.0, color="0.5", lw=0.6)
     ax.set_xscale("log")
-    tw.set_yscale("log")
     ax.set_ylim(0.3, 2.2)
     ax.set_xlabel("shots $K$ per input")
-    ax.set_ylabel(r"$\nu$ (squares)")
-    tw.set_ylabel(r"Houdayer-Hartmann $Q_{min}$ (dotted)")
-    ax.set_title(r"(c) $\nu$ and collapse quality at fixed $K$", fontsize=10.5)
+    ax.set_ylabel(r"$\nu$, collapse N = 4, 6, 8")
+    ax.set_title(r"(c) $\nu$ at fixed $K$", fontsize=10.5)
     h1, l1 = axes[0].get_legend_handles_labels()
     h3, l3 = ax.get_legend_handles_labels()
-    h4, l4 = tw.get_legend_handles_labels()
     extra = [
         matplotlib.patches.Patch(color="0.6", alpha=0.35),
         plt.Line2D([], [], color="0.35", lw=0.8, ls="--"),
@@ -425,10 +431,9 @@ def figure_fss(fss: dict[str, dict[str, Any]], inf: dict[str, Any], out: Path) -
         plt.Line2D([], [], color="none"),
     ]
     fig.legend(
-        h1 + h3 + h4 + extra,
+        h1 + h3 + extra,
         l1
         + l3
-        + l4
         + [
             r"$\lambda = \infty$ ($E[W]/(2^N-1)$), collapse N = 4, 6, 8:"
             "\n"
@@ -456,51 +461,65 @@ def figure_fss(fss: dict[str, dict[str, Any]], inf: dict[str, Any], out: Path) -
     plt.close(fig)
 
 
-def ratio_from_deficit(eps: np.ndarray) -> np.ndarray:
-    """``(1 - eps) / eps``: the ``lambda / mu_bar`` that gives ``eps`` in the model.
-
-    Inverse of :func:`deficit_estimate`; used to put the measured deficits on
-    the colour scale of the map.
-    """
-    e = np.clip(np.asarray(eps, dtype=float), 1e-6, 1.0)
-    return np.asarray((1 - e) / e)
-
-
 R_ON = (1 - EPS_ON) / EPS_ON  # lambda / mu_bar at eps = EPS_ON (= 9)
 R_CONV = (1 - EPS_CONV) / EPS_CONV  # lambda / mu_bar at eps = EPS_CONV (= 99)
 
 
+def mu_bar_from_runs(path: Path, p: str = P_MAP) -> tuple[float, float, int]:
+    """``E[Tr J^2] / E[Tr J]`` at ``p`` from the moments of ``run.py``.
+
+    Returns the ratio of the circuit means, its jackknife error and the number
+    of circuits.
+    """
+    run = json.loads(path.read_text())
+    rs = run["runs"][p]
+    t1 = np.array([r["tr_j"] for r in rs])
+    t2 = np.array([r["tr_j2"] for r in rs])
+    c = len(rs)
+    ratio = float(t2.mean() / t1.mean())
+    jack = np.array([(t2.sum() - t2[i]) / (t1.sum() - t1[i]) for i in range(c)])
+    err = float(np.sqrt((c - 1) / c * np.sum((jack - jack.mean()) ** 2)))
+    return ratio, err, c
+
+
 def figure_map(
-    spec: dict[int, Spectra],
     mu_bar: dict[int, tuple[float, float]],
     fss: dict[str, dict[str, Any]],
     inf: dict[str, Any],
     cal: dict[str, Any],
     out: Path,
 ) -> dict[str, Any]:
-    """Map of ``log10(lambda / mu_bar)`` in ``(N, K)`` for both priors + calibration.
+    """Map of ``log10(lambda / mu_bar)`` in ``(N, K)`` for both priors.
 
-    ``mu_bar(N, p = 0.17)`` is measured for ``N = 4`` to 10 and extrapolated
-    with the fit ``2^(a + b N)`` beyond. The measured deficits (``N = 4, 6, 8``)
-    and the bounds of ``N = 10`` are drawn on the same scale through
-    ``(1 - eps) / eps``.
+    (a, b) the map, with the line ``lambda = mu_bar`` and the two levels of
+    ``lambda / mu_bar`` calibrated on the measured FSS, and the measured status
+    of the pairs 4/6 and 6/8. (c) ``mu_bar(N)`` measured and its fit. (d) the
+    calibration: shift of ``p_c`` against ``lambda / mu_bar`` of ``N = 4``.
     """
-    a, b = fit_log2_mu_bar(list(mu_bar), [v[0] for v in mu_bar.values()])
     measured = sorted(mu_bar)
+    a, b = fit_log2_mu_bar(measured, [mu_bar[k][0] for k in measured])
+    n_last = measured[-1]
 
     def mb_of(n: np.ndarray) -> np.ndarray:
-        """Measured ``mu_bar`` (log-interpolated) up to N = 10, fit beyond."""
+        """Measured ``mu_bar`` (log-interpolated) up to the last N, fit beyond."""
         n = np.asarray(n, dtype=float)
         logm = np.interp(n, measured, np.log2([mu_bar[k][0] for k in measured]))
-        return np.where(n <= measured[-1], 2.0**logm, mu_bar_model(n, a, b))
+        m_last = mu_bar[n_last][0]
+        return np.where(n <= n_last, 2.0**logm, m_last * 2.0 ** (b * (n - n_last)))
 
     n_axis = np.linspace(4.0, 30.0, 261)
-    logk = np.linspace(-2.5, 10.5, 261)
-    vmax = 4.0
+    logk = np.linspace(-2.0, 10.0, 241)
+    vmax = 3.0
     cmap = plt.get_cmap("RdBu")
-    fig, axes = plt.subplots(
-        1, 3, figsize=(18.5, 5.4), gridspec_kw={"width_ratios": [1, 1, 0.95]}
-    )
+    fig = plt.figure(figsize=(16.0, 10.2))
+    gs = fig.add_gridspec(2, 3, width_ratios=[1, 1, 0.045], hspace=0.40, wspace=0.18)
+    axes = [
+        fig.add_subplot(gs[0, 0]),
+        fig.add_subplot(gs[0, 1]),
+        fig.add_subplot(gs[1, 0]),
+        fig.add_subplot(gs[1, 1]),
+    ]
+    cax = fig.add_subplot(gs[0, 2])
     summary: dict[str, Any] = {
         "mu_bar_fit": {"a": a, "b": b},
         "boundaries": {},
@@ -508,6 +527,14 @@ def figure_map(
         "R_conv": R_CONV,
     }
     mesh = None
+    halo = [pe.withStroke(linewidth=2.2, foreground="k")]
+    line_kw: dict[str, Any] = {
+        "fontsize": 9,
+        "rotation_mode": "anchor",
+        "ha": "left",
+        "path_effects": halo,
+        "fontweight": "bold",
+    }
     for ax, prior in zip(axes[:2], PRIORS, strict=True):
         nn, ll = np.meshgrid(n_axis, logk)
         scale = np.ones_like(nn) if prior == "flat" else 2.0**nn + 1
@@ -522,107 +549,80 @@ def figure_map(
             shading="auto",
             rasterized=True,
         )
-        ax.contour(nn, ll, r, levels=[0.0], colors="k", linewidths=1.4)
-        ax.contour(
-            nn, ll, r, levels=[-1.0, 1.0], colors="k", linewidths=0.8, linestyles=":"
-        )
-        ax.contour(
-            nn,
-            ll,
-            r,
-            levels=[np.log10(R_ON)],
-            colors="#fed976",
-            linewidths=1.5,
-            linestyles="--",
-        )
-        ax.contour(
-            nn, ll, r, levels=[np.log10(R_CONV)], colors="#fed976", linewidths=1.8
-        )
         s1 = 1.0 if prior == "flat" else 2.0**n_axis + 1
         k_star = s1 / mb_of(n_axis)
+        curves = (
+            (k_star, "white", "-", 1.3, r"$\lambda = \bar\mu$  ($K^*$)"),
+            (
+                k_star / R_ON,
+                "#fed976",
+                "--",
+                1.8,
+                rf"$\lambda = {R_ON:.0f}\bar\mu$: crossing appears",
+            ),
+            (
+                k_star / R_CONV,
+                "#fed976",
+                "-",
+                2.0,
+                rf"$\lambda = {R_CONV:.0f}\bar\mu$: $p_c$ of $\Delta$",
+            ),
+        )
+        for kk, col, ls, lw, lab in curves:
+            y = np.log10(kk)
+            ax.plot(
+                n_axis,
+                y,
+                color=col,
+                ls=ls,
+                lw=lw,
+                path_effects=[pe.withStroke(linewidth=lw + 1.2, foreground="k")],
+            )
+            # Label along the line, near N = 21 (or where it is inside the axes).
+            i = int(np.argmin(abs(n_axis - (21 if prior == "flat" else 13))))
+            if logk[0] + 0.3 < y[i] < logk[-1] - 0.5:
+                d = (y[i + 5] - y[i - 5]) / (n_axis[i + 5] - n_axis[i - 5])
+                ang = np.degrees(np.arctan(d * ax.get_data_ratio() * 26 / 12 * 0.62))
+                ax.text(n_axis[i], y[i] + 0.25, lab, color=col, rotation=ang, **line_kw)
         summary["boundaries"][prior] = {
             "N": n_axis[::10].tolist(),
             "log10_K_lambda_eq_mu_bar": np.log10(k_star[::10]).tolist(),
             "log10_K_crossing_appears": np.log10(k_star[::10] / R_ON).tolist(),
             "log10_K_pc_of_lambda_inf": np.log10(k_star[::10] / R_CONV).tolist(),
         }
-        # Measured deficits on the same scale (resolved points only).
-        ks_meas = 10.0 ** np.arange(-2.0, 10.01, 1.0)
-        for n in SIZES:
-            lam_n = np.array([float(ridge_lambda(k, n, prior)) for k in ks_meas])
-            keep = (lam_n >= LAM_GRID[0]) & (lam_n <= LAM_GRID[-1])
-            e, conv = spec[n].deficit(lam_n[keep])
-            good = conv >= CONVERGED
-            ax.scatter(
-                np.full(good.sum(), n),
-                np.log10(ks_meas[keep][good]),
-                c=np.clip(np.log10(ratio_from_deficit(e[good])), -vmax, vmax),
-                cmap=cmap,
-                vmin=-vmax,
-                vmax=vmax,
-                s=46,
-                edgecolors="k",
-                linewidths=0.6,
-                zorder=5,
-            )
-        lam10 = np.array([float(ridge_lambda(k, 10, prior)) for k in ks_meas])
-        tight = lam10 >= 1.0  # bounds within a factor 2
-        lo, hi = deficit_bounds(mu_bar[10][0], lam10[tight])
-        ax.scatter(
-            np.full(tight.sum(), 10),
-            np.log10(ks_meas[tight]),
-            c=np.clip(np.log10(ratio_from_deficit(np.sqrt(lo * hi))), -vmax, vmax),
-            cmap=cmap,
-            vmin=-vmax,
-            vmax=vmax,
-            s=46,
-            marker="D",
-            edgecolors="k",
-            linewidths=0.6,
-            zorder=5,
-        )
         # Measured FSS status of each pair (x = N + 1).
         f = fss[prior]
         for (pair, c), x in zip(f["crossings"].items(), (5.0, 7.0), strict=True):
             p_inf, e_inf = inf["crossings"][pair]
-            for j in range(0, len(f["K"]), 4):
+            for j in range(0, len(f["K"]), 2):
                 v, ev, ok = c["p_cross"][j], c["err"][j], c["resolved"][j]
                 if not ok:
                     continue
                 if v is None:
-                    mk: dict[str, Any] = {"marker": "x", "c": "k"}
+                    mk: dict[str, Any] = {"marker": "x", "c": "k", "s": 26}
                 elif abs(v - p_inf) <= np.hypot(ev, e_inf):
-                    mk = {"marker": "*", "c": "white", "edgecolors": "k"}
+                    mk = {"marker": "*", "c": "white", "edgecolors": "k", "s": 70}
                 else:
-                    mk = {"marker": "^", "c": "#fdae6b", "edgecolors": "k"}
-                ax.scatter(
-                    [x], [np.log10(f["K"][j])], s=40, linewidths=0.6, zorder=6, **mk
-                )
-        ax.axhline(0.0, color="0.3", lw=0.6)
-        for kk in (2, 4, 6):
-            ax.axhline(kk, color="0.3", lw=0.5, ls=(0, (1, 2)))
-            ax.text(
-                29.6, kk + 0.1, f"K = $10^{kk}$", color="0.2", fontsize=7.5, ha="right"
-            )
-        ax.text(29.6, 0.1, "K = 1", color="0.2", fontsize=7.5, ha="right")
-        ax.axvline(10.5, color="0.3", lw=0.6, ls=(0, (3, 2)))
+                    mk = {"marker": "^", "c": "#fdae6b", "edgecolors": "k", "s": 34}
+                ax.scatter([x], [np.log10(f["K"][j])], linewidths=0.6, zorder=6, **mk)
+        for kk in (0, 2, 4, 6):
+            ax.axhline(kk, color="0.25", lw=0.5, ls=(0, (1, 2)))
+        ax.axvline(n_last + 0.5, color="0.25", lw=0.7, ls=(0, (4, 2)))
         ax.text(
-            11.0, 10.0, r"extrapolated (fit of $\bar\mu(N)$)", color="white", fontsize=8
-        )
-        txt = {"flat": ((21, 7.0), (25, -1.6)), "iid": ((8, 8.0), (22, 2.5))}[prior]
-        ax.text(
-            *txt[0],
-            "rank / min-cut regime:\nno crossing",
+            n_last + 0.8,
+            logk[-1] - 0.4,
+            r"$\bar\mu$ extrapolated $\rightarrow$",
             color="white",
-            fontsize=9.5,
-            ha="center",
+            fontsize=8.5,
+            va="top",
         )
         ax.text(
-            *txt[1],
-            "$\\Delta$ (Rényi-2) transition",
+            5.0,
+            logk[-1] - 0.4,
+            "pairs 4/6, 6/8\n(measured)",
+            fontsize=8,
             color="white",
-            fontsize=9.5,
-            ha="center",
+            va="top",
         )
         ax.set_xlim(n_axis[0], n_axis[-1])
         ax.set_ylim(logk[0], logk[-1])
@@ -632,17 +632,50 @@ def figure_map(
             f"({'ab'[PRIORS.index(prior)]}) {PRIOR_LABEL[prior]}", fontsize=10.5
         )
     assert mesh is not None
-    cb = fig.colorbar(mesh, ax=axes[1], pad=0.015)
+    cb = fig.colorbar(mesh, cax=cax)
     cb.set_label(
-        r"$\log_{10}(\lambda / \bar\mu(N, p=0.17))$;"
-        r" markers: $\log_{10}[(1-\epsilon)/\epsilon]$ measured"
+        r"$\log_{10}(\lambda/\bar\mu)$  (blue: transition of $\Delta$, "
+        "red: rank / min cut)"
     )
 
-    # (c) calibration: p_c shift of the collapse vs lambda / mu_bar of N = 4.
+    # (c) mu_bar(N) measured and fit.
     ax = axes[2]
+    ns = np.array(measured)
+    ax.errorbar(
+        ns,
+        [mu_bar[k][0] for k in measured],
+        yerr=[mu_bar[k][1] for k in measured],
+        fmt="o",
+        color="#08306b",
+        ms=5,
+        capsize=2,
+        label=r"measured, $p$ = 0.17",
+    )
+    xx = np.linspace(3.5, 30, 100)
+    ax.plot(
+        xx,
+        mu_bar_model(xx, a, b),
+        color="#08306b",
+        lw=0.9,
+        ls="--",
+        label=rf"fit $2^{{{a:.2f} {b:+.3f} N}}$",
+    )
+    ax.set_yscale("log")
+    ax.set_xlabel("$N$ (qubits)")
+    ax.set_ylabel(r"$\bar\mu = E[\mathrm{Tr}\,J^2]/E[\mathrm{Tr}\,J]$")
+    ax.set_title(
+        r"(c) $\bar\mu(N)$ at $p$ = 0.17: measured to N = "
+        f"{n_last}, extrapolated beyond",
+        fontsize=10.5,
+    )
+    ax.legend(frameon=False, fontsize=9)
+
+    # (d) calibration: p_c shift of the collapse vs lambda / mu_bar of N = 4.
+    ax = axes[3]
     pc_inf = inf["collapse"]["p_c"]
     colors = {"flat": "#d94801", "iid": "#08519c"}
     m4 = mu_bar[4][0]
+    r_conv = {}
     for prior in PRIORS:
         f = fss[prior]
         pts = [
@@ -660,19 +693,16 @@ def figure_map(
             fmt="o",
             color=colors[prior],
             mfc="white",
-            label=f"{prior} prior: collapse shift",
+            label={"flat": "flat prior", "iid": "i.i.d. prior"}[prior],
             **STYLE,
         )
         ko = cal["onset"][prior]["K"]
         lo_on = sorted(float(ridge_lambda(k, 4, prior)) / m4 for k in ko)
-        ax.axvspan(
-            lo_on[0],
-            lo_on[1],
-            color=colors[prior],
-            alpha=0.18,
-            lw=0,
-            label=f"{prior}: 4/6 crossing appears (bracket)",
-        )
+        ax.axvspan(lo_on[0], lo_on[1], color=colors[prior], alpha=0.18, lw=0)
+        v = cal["converged"][prior]
+        i = next(i for i, q in enumerate(cal["points"][prior]) if q["eps"]["4"] == v)
+        r_conv[prior] = f["lambda"]["4"][i] / m4
+    summary["measured_lambda_over_mu4"] = {"p_c_converged": r_conv}
     ax.axhspan(
         -inf["collapse"]["p_c_err"],
         inf["collapse"]["p_c_err"],
@@ -680,70 +710,273 @@ def figure_map(
         alpha=0.35,
         lw=0,
     )
-    ax.axvline(1.0, color="k", lw=1.4)
-    ax.axvline(R_ON, color="#d4a017", lw=1.5, ls="--")
-    ax.axvline(R_CONV, color="#d4a017", lw=1.8)
-    ax.set_xscale("log")
-    ax.set_xlabel(
-        r"$\lambda / \bar\mu$ of the smallest size (N = 4) at its $\lambda_N$"
+    ax.axvline(1.0, color="k", lw=1.3)
+    ax.axvline(R_ON, color="#d4a017", lw=1.8, ls="--")
+    ax.axvline(R_CONV, color="#d4a017", lw=2.0)
+    ax.text(1.08, 0.047, r"$\lambda = \bar\mu$", fontsize=8.5)
+    ax.text(R_ON * 1.08, 0.047, "crossing\nappears", fontsize=8.5, va="top")
+    ax.text(R_CONV * 1.08, 0.047, r"$p_c$ of $\Delta$", fontsize=8.5, va="top")
+    ax.text(
+        0.03,
+        0.06,
+        "shaded: K where the 4/6 crossing appears\n"
+        "grey: error of $p_c(\lambda = \infty)$",
+        transform=ax.transAxes,
+        fontsize=8,
     )
+    ax.set_xscale("log")
+    ax.set_ylim(-0.008, 0.05)
+    ax.set_xlabel(r"$\lambda/\bar\mu$ of the smallest size (N = 4)")
     ax.set_ylabel(r"$p_c(\lambda=\infty) - p_c(K)$, collapse N = 4, 6, 8")
     ax.set_title(
-        r"(c) what $\lambda \gg \bar\mu$ means on the measured FSS", fontsize=10.5
+        r"(d) calibration on the measured collapse: what $\lambda \gg "
+        r"\bar\mu$ means",
+        fontsize=10.5,
     )
-    conv = cal["converged"]
-    r_conv = {}
-    for pr, v in conv.items():
-        i = next(i for i, q in enumerate(cal["points"][pr]) if q["eps"]["4"] == v)
-        r_conv[pr] = fss[pr]["lambda"]["4"][i] / m4
-    summary["measured_lambda_over_mu4"] = {"p_c_converged": r_conv}
+    ax.legend(frameon=False, fontsize=9, loc="upper right")
     handles = [
-        plt.Line2D([], [], color="k", lw=1.4),
-        plt.Line2D([], [], color="k", lw=0.8, ls=":"),
-        plt.Line2D([], [], color="#d4a017", lw=1.5, ls="--"),
-        plt.Line2D([], [], color="#d4a017", lw=1.8),
-        plt.Line2D([], [], marker="o", color="0.6", mec="k", ls="none", ms=7),
-        plt.Line2D([], [], marker="D", color="0.6", mec="k", ls="none", ms=6),
-        plt.Line2D([], [], marker="*", color="white", mec="k", ls="none", ms=9),
+        plt.Line2D([], [], marker="*", color="white", mec="k", ls="none", ms=10),
         plt.Line2D([], [], marker="^", color="#fdae6b", mec="k", ls="none", ms=7),
-        plt.Line2D([], [], marker="x", color="k", ls="none", ms=7),
+        plt.Line2D([], [], marker="x", color="k", ls="none", ms=6),
     ]
     labels = [
-        r"$\lambda = \bar\mu$: $K^* = 1/\bar\mu$ (flat), $(2^N+1)/\bar\mu$ (i.i.d.)",
-        r"$\lambda = 0.1\,\bar\mu$ and $10\,\bar\mu$",
-        rf"$\lambda = {R_ON:.0f}\,\bar\mu$ ($\epsilon$ = {EPS_ON}): crossing appears"
-        "\n"
-        r"(measured on N = 4/6: $\lambda/\bar\mu_4$ in the brackets of c)",
-        rf"$\lambda = {R_CONV:.0f}\,\bar\mu$ ($\epsilon$ = {EPS_CONV}): $p_c$ = "
-        r"$p_c(\lambda=\infty)$"
-        "\n"
-        rf"within errors (measured: {r_conv['flat']:.0f} flat, "
-        rf"{r_conv['iid']:.0f} i.i.d.)",
-        r"measured $\epsilon$ at p = 0.17, N = 4, 6, 8 (resolved)",
-        r"N = 10: exact bounds on $\epsilon$ ($\lambda \geq 1$)",
-        r"pair N/N+2 at x = N+1: $p^*$ = $p^*(\lambda=\infty)$ within errors",
-        r"crossing, shifted from $p^*(\lambda=\infty)$",
-        "no crossing in 0.10 ≤ p ≤ 0.24",
+        r"pair N/N+2 (drawn at N+1): $p^*$ = $p^*(\lambda=\infty)$",
+        r"crossing, shifted to lower $p$",
+        "no crossing",
     ]
-    h3, l3 = ax.get_legend_handles_labels()
-    extra_l = [rf"$\bar\mu$: measured N = 4-10, beyond $2^{{{a:.2f} {b:+.3f} N}}$"]
     fig.legend(
-        handles + h3 + [plt.Line2D([], [], color="none")],
-        labels + l3 + extra_l,
-        loc="center left",
-        bbox_to_anchor=(1.0, 0.5),
+        handles,
+        labels,
+        loc="upper center",
+        bbox_to_anchor=(0.45, 0.505),
+        ncol=3,
         frameon=False,
-        fontsize=8.6,
-        labelspacing=0.85,
+        fontsize=9,
     )
     fig.suptitle(
-        "Where the Haar learnability transition is visible (Z measurements, no final "
-        r"readout, T = 4N): $\lambda/\bar\mu$ in the plane (N, K), "
-        r"$\lambda = 1/(K\sigma^2)$, measured FSS and deficits on top",
-        fontsize=11.5,
+        "Where the Haar learnability transition is visible (Z measurements, no "
+        r"final readout, T = 4N), $\lambda = 1/(K\sigma^2)$",
+        fontsize=12.5,
+        y=0.955,
     )
-    fig.tight_layout()
     fig.savefig(out / "transition_map.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return summary
+
+
+REGIME_COLORS = ("#f4a582", "#fee391", "#92c5de")  # no crossing, shifted, Delta
+
+
+def boundary_band(
+    mu_bar: dict[int, tuple[float, float]], n_axis: np.ndarray, n_boot: int = 2000
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``mu_bar(N)``: central curve and 16/84 % band from a bootstrap of the fit.
+
+    Measured sizes are log-interpolated; beyond the last one, ``mu_bar`` decays
+    with the slope ``b`` of the fit ``2^(a + b N)`` from the last measured
+    point; the band redraws the fit with each ``mu_bar`` resampled within its
+    error.
+    """
+    measured = sorted(mu_bar)
+    m = np.array([mu_bar[k][0] for k in measured])
+    e = np.array([mu_bar[k][1] for k in measured])
+    a, b = fit_log2_mu_bar(measured, m)
+    logm = np.interp(n_axis, measured, np.log2(m))
+    inside = n_axis <= measured[-1]
+    n_last = measured[-1]
+    # Beyond the last size: slope of the fit, anchored on the last measured point.
+    central = np.where(inside, 2.0**logm, m[-1] * 2.0 ** (b * (n_axis - n_last)))
+    rng = np.random.default_rng(416)
+    draws = []
+    for _ in range(n_boot):
+        mm = np.maximum(m + e * rng.normal(size=len(m)), 1e-6)
+        _, bb = fit_log2_mu_bar(measured, mm)
+        draws.append(
+            np.where(inside, central, mm[-1] * 2.0 ** (bb * (n_axis - n_last)))
+        )
+    lo, hi = np.percentile(np.array(draws), [16, 84], axis=0)
+    return central, lo, hi
+
+
+def figure_heatmap(
+    mu_bar: dict[int, tuple[float, float]],
+    fss: dict[str, dict[str, Any]],
+    inf: dict[str, Any],
+    out: Path,
+) -> dict[str, Any]:
+    """Phase diagram in ``(N, K)``: the three regimes set by ``lambda / mu_bar``.
+
+    Regimes from the levels calibrated on the measured FSS: no crossing
+    (``lambda < 9 mu_bar``), crossing with a shifted ``p_c`` (9 to 99), and
+    the transition of ``Delta`` (``lambda > 99 mu_bar``). Thin labelled lines:
+    ``log10(lambda / mu_bar)``. Bands: 16-84 % of the extrapolated boundary.
+    """
+    n_last = max(mu_bar)
+    n_axis = np.linspace(4.0, 30.0, 521)
+    logk = np.linspace(-2.0, 10.0, 481)
+    central, mb_lo, mb_hi = boundary_band(mu_bar, n_axis)
+    fig, axes = plt.subplots(1, 2, figsize=(15.5, 6.6), sharey=True)
+    plt.subplots_adjust(wspace=0.06)
+    summary: dict[str, Any] = {}
+    halo = [pe.withStroke(linewidth=2.5, foreground="white")]
+    for ax, prior in zip(axes, PRIORS, strict=True):
+        nn, ll = np.meshgrid(n_axis, logk)
+        scale = np.ones_like(nn) if prior == "flat" else 2.0**nn + 1
+        mb = np.broadcast_to(central, nn.shape)
+        r = np.log10(scale / 10.0**ll / mb)
+        ax.contourf(
+            nn,
+            ll,
+            r,
+            levels=[-99, np.log10(R_ON), np.log10(R_CONV), 99],
+            colors=REGIME_COLORS,
+        )
+        s1 = 1.0 if prior == "flat" else 2.0**n_axis + 1
+        out_p: dict[str, Any] = {"N": n_axis[::20].tolist()}
+        for ratio, col, ls, lw, key in (
+            (1.0, "k", "-", 1.4, "lambda_eq_mu_bar"),
+            (R_ON, "#b35806", "--", 1.8, "crossing_appears"),
+            (R_CONV, "#08306b", "-", 2.0, "pc_of_Delta"),
+        ):
+            y = np.log10(s1 / (ratio * central))
+            ax.plot(n_axis, y, color=col, ls=ls, lw=lw, zorder=4)
+            ext = n_axis >= n_last
+            ylo = np.log10(s1 / (ratio * mb_hi))
+            yhi = np.log10(s1 / (ratio * mb_lo))
+            ax.fill_between(
+                n_axis[ext], ylo[ext], yhi[ext], color=col, alpha=0.18, lw=0, zorder=3
+            )
+            out_p[f"log10_K_{key}"] = y[::20].tolist()
+            out_p[f"log10_K_{key}_band"] = [ylo[::20].tolist(), yhi[::20].tolist()]
+        summary[prior] = out_p
+        # Line labels.
+        xl = 22.0 if prior == "flat" else 11.5
+        i = int(np.argmin(abs(n_axis - xl)))
+        for ratio, col, lab in (
+            (1.0, "k", r"$\lambda = \bar\mu$ ($K^*$)"),
+            (R_ON, "#b35806", rf"$\lambda = {R_ON:.0f}\bar\mu$"),
+            (R_CONV, "#08306b", rf"$\lambda = {R_CONV:.0f}\bar\mu$"),
+        ):
+            y = np.log10(s1 / (ratio * central))
+            d = (y[i + 10] - y[i - 10]) / (n_axis[i + 10] - n_axis[i - 10])
+            ang = float(np.degrees(np.arctan(d * (26 / 12) * (6.6 / 7.3))))
+            ax.text(
+                n_axis[i],
+                y[i] + 0.22,
+                lab,
+                color=col,
+                rotation=ang,
+                rotation_mode="anchor",
+                fontsize=9.5,
+                path_effects=halo,
+                zorder=7,
+            )
+        # Measured FSS status of the pairs (x = N + 1).
+        f = fss[prior]
+        for (pair, c), x in zip(f["crossings"].items(), (5.0, 7.0), strict=True):
+            p_inf, e_inf = inf["crossings"][pair]
+            for j in range(0, len(f["K"]), 2):
+                v, ev, ok = c["p_cross"][j], c["err"][j], c["resolved"][j]
+                if not ok:
+                    continue
+                if v is None:
+                    mk: dict[str, Any] = {"marker": "x", "c": "k", "s": 24}
+                elif abs(v - p_inf) <= np.hypot(ev, e_inf):
+                    mk = {"marker": "*", "c": "white", "edgecolors": "k", "s": 64}
+                else:
+                    mk = {"marker": "^", "c": "#fdae6b", "edgecolors": "k", "s": 30}
+                ax.scatter([x], [np.log10(f["K"][j])], linewidths=0.6, zorder=6, **mk)
+        # Typical shot budgets and where they reach each regime.
+        for kk in (2, 4, 6):
+            ax.axhline(kk, color="0.2", lw=0.6, ls=(0, (5, 3)), zorder=2)
+            ax.text(
+                29.7,
+                kk + 0.1,
+                f"K = $10^{kk}$",
+                ha="right",
+                fontsize=8.5,
+                color="0.15",
+                path_effects=halo,
+            )
+        ax.axvline(n_last + 0.5, color="0.3", lw=0.7, ls=(0, (2, 2)))
+        ax.text(
+            n_last + 0.8,
+            9.75,
+            r"measured $\bar\mu$ | extrapolated",
+            fontsize=8,
+            color="0.25",
+            ha="right",
+            va="top",
+            path_effects=halo,
+        )
+        ax.set_xlim(n_axis[0], n_axis[-1])
+        ax.set_ylim(logk[0], logk[-1])
+        ax.set_xlabel("$N$ (qubits)")
+        ax.set_title(f"({'ab'[PRIORS.index(prior)]}) {PRIOR_LABEL[prior]}", fontsize=11)
+    axes[0].set_ylabel(r"$\log_{10} K$  (shots per input state)")
+    # Regime names.
+    axes[0].text(
+        18,
+        7.5,
+        "no crossing\n(rank / min cut)",
+        ha="center",
+        fontsize=11,
+        color="#67001f",
+    )
+    axes[0].text(
+        26.5, -1.3, r"transition of $\Delta$", ha="center", fontsize=11, color="#08306b"
+    )
+    axes[1].text(
+        6.6,
+        8.5,
+        "no crossing\n(rank / min cut)",
+        ha="center",
+        fontsize=11,
+        color="#67001f",
+    )
+    axes[1].text(
+        22,
+        3.0,
+        r"transition of $\Delta$" "\n" r"($p_c \approx 0.16$-$0.17$)",
+        ha="center",
+        fontsize=11,
+        color="#08306b",
+    )
+    handles = [
+        matplotlib.patches.Patch(color=REGIME_COLORS[0]),
+        matplotlib.patches.Patch(color=REGIME_COLORS[1]),
+        matplotlib.patches.Patch(color=REGIME_COLORS[2]),
+        matplotlib.patches.Patch(color="0.4", alpha=0.25),
+        plt.Line2D([], [], marker="*", color="white", mec="k", ls="none", ms=10),
+        plt.Line2D([], [], marker="^", color="#fdae6b", mec="k", ls="none", ms=7),
+        plt.Line2D([], [], marker="x", color="k", ls="none", ms=6),
+    ]
+    labels = [
+        rf"$\lambda < {R_ON:.0f}\bar\mu$: no crossing",
+        rf"${R_ON:.0f}\bar\mu < \lambda < {R_CONV:.0f}\bar\mu$: crossing, "
+        r"$p_c$ shifted down",
+        rf"$\lambda > {R_CONV:.0f}\bar\mu$: $p_c$ of $\Delta$",
+        r"16-84 % band of the extrapolated $\bar\mu(N)$",
+        r"measured pair N/N+2 (at N+1): $p^* = p^*(\lambda=\infty)$",
+        "measured: crossing, shifted",
+        "measured: no crossing",
+    ]
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, -0.07),
+        ncol=4,
+        frameon=False,
+        fontsize=9,
+    )
+    fig.suptitle(
+        "Where the learnability transition of Haar circuits is visible "
+        r"(Z measurements, no final readout, T = 4N): $\lambda = 1/(K\sigma^2)$ "
+        r"against $\bar\mu(N, p = 0.17)$",
+        fontsize=12.5,
+    )
+    fig.savefig(out / "heatmap_lambda_mu_K_N.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
     return summary
 
@@ -761,6 +994,12 @@ def main() -> None:
         type=Path,
         default=HERE.parent / "born_budget" / "figures" / "lambda_scale.json",
     )
+    ap.add_argument(
+        "--moments-runs",
+        type=Path,
+        default=None,
+        help="run.py outputs whose moments replace mu_bar (e.g. N = 10, 12)",
+    )
     ap.add_argument("--cache", type=Path, default=HERE / "cache")
     ap.add_argument("--out", type=Path, default=HERE / "figures")
     ap.add_argument(
@@ -776,6 +1015,14 @@ def main() -> None:
     for n_str, d in ls["mu_bar"].items():
         i = int(np.argmin(abs(np.array(d["p"]) - float(P_MAP))))
         mu_bar[int(n_str)] = (d["mean"][i], d["err"][i])
+    n_circuits: dict[str, int] = {}
+    if args.moments_runs is not None:
+        for path in sorted(args.moments_runs.glob("haar_N*.json")):
+            n = int(path.stem.split("N")[1])
+            m, e, c = mu_bar_from_runs(path)
+            mu_bar[n] = (m, e)
+            n_circuits[str(n)] = c
+    mu_bar = dict(sorted(mu_bar.items()))
     old = args.out / "summary.json"
     if args.reuse and old.exists():
         prev = json.loads(old.read_text())
@@ -785,7 +1032,9 @@ def main() -> None:
         inf = lambda_inf(spec)
     cal = calibrate(fss, inf, spec)
     figure_fss(fss, inf, args.out)
-    mp = figure_map(spec, mu_bar, fss, inf, cal, args.out)
+    mp = figure_map(mu_bar, fss, inf, cal, args.out)
+    mp["mu_bar_circuits_from_moments"] = n_circuits
+    mp["heatmap"] = figure_heatmap(mu_bar, fss, inf, args.out)
     lam_chk = np.logspace(0, 3, 13)
     check = {}
     for n in SIZES:
