@@ -136,22 +136,24 @@ triangle).
 
 ![reconstruction](figures/reconstruction_N4.png)
 
-**Figure 4.** One flat target `y = sum_a o_a <P_a>` (fixed `o`) and its ridge
-reconstruction `y_hat` on 300 test inputs sorted by `y`, `N = 4`, one circuit per `p`
-(0.06, 0.16, 0.30), `K = 1` and 4096. Rows 1-2: i.i.d. prior, Haar states and Born shots,
-`lambda = (2^N + 1)/K`. Rows 3-4: flat prior, `g ~ N(0, I)` and the Gaussian shot model
-`phi ~ N(K J_S g, K J_S)` (no state has this prior), `lambda = 1/K`. Titles: test `R^2`
-of this target and the exact flat-target mean `R^2` of the circuit
-(`reconstruction.py`).
+**Figure 4.** One linear target `y = o . g` and its ridge reconstruction `y_hat` on 150
+test inputs sorted by `y`, `N = 4`, one circuit at `p = 0.30` (rank `J = 63` of 255).
+Top: i.i.d. prior, Haar states and Born shots, `lambda = (2^N + 1)/K`. Bottom: flat
+prior, `g ~ N(0, I)` and the Gaussian shot model `phi ~ N(K J_S g, K J_S)` (no state has
+this prior), `lambda = 1/K`. Left: a flat target, `K = 10^4`. Middle and right: a target
+drawn in the span of the effects, `K = 100` and `10^4`. Titles: test `R^2` of this target
+and the exact mean `R^2` over targets of the same kind (`reconstruction.py`).
 
-- At `K = 1`, where the transition is seen, `R^2` is 0.001-0.003 (i.i.d.) and 0.02-0.05
-  (flat): `y_hat` is a strongly shrunk, nearly flat cloud. The test `R^2` of one target
-  on 300 inputs has a statistical error of about 0.08, so the single-task `R^2` cannot
-  show the transition; the Monte Carlo above measures the target average instead.
-- At `K = 4096` (`lambda << mu_bar`, rank regime) a visible part of the target is
-  reconstructed, `R^2` up to 0.4-0.5 for these circuits. It is not monotone in `p`: at
-  `p = 0.06` the circuit measures only a few sites, so few distinct records exist and
-  `J` has a low rank.
+- A flat target is capped by the span: `R^2 <= rank J / D = 63/255 ≈ 0.25` whatever
+  `K` (measured 0.34 and 0.11 for this one target, mean 0.24-0.25). This is the min-cut
+  limit of #383: with `T = 4N` and no final readout, the rank stays below `4^N - 1`.
+- A target in the span is reconstructed: `R^2` = 0.45 (i.i.d.) and 0.95 (flat) at
+  `K = 100`, 0.97 and 1.00 at `K = 10^4`. The flat prior needs fewer shots for the same
+  `R^2` because its `lambda = 1/K` is `2^N + 1` times smaller.
+- At `K = 1`, where the transition is seen, the same targets have mean `R^2` 0.014
+  (i.i.d.) and 0.22 (flat) in the span, and 0.001-0.003 (i.i.d.) for flat targets: the
+  transition lives in a small learnable fraction, which only the average over targets
+  measures precisely.
 
 ## Reading
 

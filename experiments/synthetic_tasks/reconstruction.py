@@ -1,9 +1,11 @@
-"""Target ``y`` and reconstruction ``y_hat`` of one flat synthetic task (issue #418).
+"""Target ``y`` and ridge reconstruction ``y_hat`` of one linear task (issue #418).
 
-``N = 4``, one circuit per ``p`` (``T = 4N``), one target ``y = o . g`` with
-Gaussian Pauli coefficients ``o ~ N(0, I)``, the ridge decoder
-``g_hat = (J_S + lambda)^-1 phi / K`` (``J_S`` from 4096 calibration records)
-and ``y_hat = o . g_hat`` on test inputs, for each prior:
+``N = 4``, one circuit at ``p = 0.30`` (``T = 4N``, rank ``J = 63`` of 255),
+the ridge decoder ``g_hat = (J_S + lambda)^-1 phi / K`` (``J_S`` from 4096
+calibration records) and ``y_hat = o . g_hat`` on test inputs. Two targets
+``y = o . g``: a flat one (``o ~ N(0, I)`` on all strings, whose ``R^2`` is
+capped by ``rank J / D``) and one drawn in the span of the effects (fully
+learnable once ``lambda << mu_min``). Two priors:
 
 - i.i.d.: Haar-random pure input states and real Born shots,
   ``lambda = (2^N + 1)/K``;
@@ -12,9 +14,9 @@ and ``y_hat = o . g_hat`` on test inputs, for each prior:
   ``phi ~ N(K J_S g, K J_S)`` (the covariance at ``g = 0``), ``lambda = 1/K``.
 
 Each panel shows the test inputs sorted by ``y``: ``y`` (line) and ``y_hat``
-(points), with the measured test ``R^2`` and the exact flat-target mean
-``R^2`` of :func:`QELM.evaluation.synthetic_tasks.task_r2` for this circuit
-(one target scatters around it). A few minutes.
+(points), with the test ``R^2`` of this target and the exact mean ``R^2`` of
+:func:`QELM.evaluation.synthetic_tasks.task_r2` over targets of the same kind.
+About 5 minutes.
 
     uv run python experiments/synthetic_tasks/reconstruction.py
 """
@@ -42,8 +44,15 @@ from QELM.evaluation.synthetic_tasks import (  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 N = 4
-PS = (0.06, 0.16, 0.30)
-SHOTS = (1, 4096)
+P = 0.30
+CIRCUIT_SEED = (418, 3000, 2)  # one circuit of rank 63 at p = 0.30
+# (title, target, shots): a flat target is capped by rank(J) / D; a target in
+# the span of the effects is fully learnable once lambda << mu_min.
+PANELS = (
+    ("flat target", "flat", 10_000),
+    ("target in the span of the effects", "span", 100),
+    ("target in the span of the effects", "span", 10_000),
+)
 
 
 def pauli_vector(psi: np.ndarray) -> np.ndarray:
@@ -52,9 +61,20 @@ def pauli_vector(psi: np.ndarray) -> np.ndarray:
 
 
 def one_panel(
-    prior: str, j: np.ndarray, circuit: Any, o: np.ndarray, k: int, m: int, seed: int
+    prior: str,
+    j: np.ndarray,
+    circuit: Any,
+    o: np.ndarray,
+    k: int,
+    m: int,
+    seed: int,
+    span: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """``y`` and ``y_hat`` on ``m`` test inputs."""
+    """``y`` and ``y_hat`` on ``m`` test inputs.
+
+    ``span`` (orthonormal columns) restricts the exact mean ``R^2`` to targets
+    drawn in that subspace; ``None`` is the flat average over all strings.
+    """
     rng = np.random.default_rng(seed)
     d = len(o)
     s2 = 1.0 / (2**N + 1) if prior == "iid" else 1.0
@@ -76,61 +96,72 @@ def one_panel(
         yh.append(float(o @ (a @ phi)))
     ya, yha = np.array(y), np.array(yh)
     r2 = 1 - np.mean((ya - yha) ** 2) / (s2 * float(o @ o))
-    theory = float(task_r2(w, lam, k, s2, d))
+    if span is None:
+        theory = float(task_r2(w, lam, k, s2, d))
+    else:
+        mu_span = np.einsum("ak,ab,bk->k", span, j, span)
+        theory = float(task_r2(mu_span, lam, k, s2, span.shape[1]))
     return {"y": y, "y_hat": yh, "r2": float(r2), "r2_theory": theory, "lambda": lam}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--inputs", type=int, default=300)
+    ap.add_argument("--inputs", type=int, default=150)
     ap.add_argument("--out", type=Path, default=HERE / "figures")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    o = np.random.default_rng(418).normal(size=4**N - 1)
-    rows = [(prior, k) for prior in ("iid", "flat") for k in SHOTS]
-    fig, axes = plt.subplots(len(rows), len(PS), figsize=(14, 12), sharex=True)
-    data: dict[str, Any] = {}
-    for col, p in enumerate(PS):
-        circuit = draw_circuit(
-            N, p, 4 * N, np.random.default_rng([418, round(p * 1e4)])
-        )
-        cal = pauli_coordinates(sample_effects(circuit, 4096, np.random.default_rng(1)))
-        c = cal[:, 1:]
-        j = c.T @ c / len(c)
-        for row, (prior, k) in enumerate(rows):
-            res = one_panel(prior, j, circuit, o, k, a.inputs, seed=10 * row + col)
-            data[f"{prior}_K{k}_p{p}"] = res
+    circuit = draw_circuit(N, P, 4 * N, np.random.default_rng(list(CIRCUIT_SEED)))
+    cal = pauli_coordinates(sample_effects(circuit, 4096, np.random.default_rng(1)))
+    c = cal[:, 1:]
+    j = c.T @ c / len(c)
+    w, v = np.linalg.eigh(j)
+    span = v[:, w > 1e-8]
+    rng = np.random.default_rng(418)
+    targets = {
+        "flat": rng.normal(size=4**N - 1),
+        "span": span @ rng.normal(size=span.shape[1]),
+    }
+    rows = ("iid", "flat")
+    fig, axes = plt.subplots(len(rows), len(PANELS), figsize=(13, 7.2), sharex=True)
+    data: dict[str, Any] = {"rank": int(span.shape[1]), "p": P, "N": N}
+    for row, prior in enumerate(rows):
+        for col, (title, kind, k) in enumerate(PANELS):
+            res = one_panel(prior, j, circuit, targets[kind], k, a.inputs,
+                            seed=10 * row + col,
+                            span=span if kind == "span" else None)  # fmt: skip
+            data[f"{prior}_{kind}_K{k}"] = {
+                x: res[x] for x in ("r2", "r2_theory", "lambda")
+            }
             y, yh = np.array(res["y"]), np.array(res["y_hat"])
             order = np.argsort(y)
             ax = axes[row, col]
-            ax.plot(np.arange(len(y)), y[order], "-", color="k", lw=1.2, label="y")
-            ax.plot(np.arange(len(y)), yh[order], "o", color="#2171b5", ms=2.2,
-                    alpha=0.8, label=r"$\hat y$")  # fmt: skip
+            ax.plot(
+                np.arange(len(y)), y[order], "-", color="k", lw=1.3, label="target y"
+            )
+            ax.plot(np.arange(len(y)), yh[order], "o", color="#2171b5", ms=2.6,
+                    alpha=0.85, label=r"reconstruction $\hat y$")  # fmt: skip
+            name = "i.i.d. Haar states" if prior == "iid" else "flat prior"
             ax.set_title(
-                f"{prior}, K = {k}, p = {p}, λ = {res['lambda']:.3g}\n"
-                f"test $R^2$ = {res['r2']:.3f}, "
-                f"exact mean $R^2$ = {res['r2_theory']:.3f}",
-                fontsize=9,
+                f"{name}: {title}\nK = {k}, λ = {res['lambda']:.2g}, "
+                f"$R^2$ = {res['r2']:.2f} (exact mean {res['r2_theory']:.2f})",
+                fontsize=9.5,
             )
             ax.tick_params(labelsize=8)
-            if col == 0:
-                ax.set_ylabel("y and $\\hat y$")
-            print(prior, k, p, res["r2"], res["r2_theory"], flush=True)
+            print(prior, kind, k, res["r2"], res["r2_theory"], flush=True)
+        axes[row, 0].set_ylabel("y and $\\hat y$")
     for ax in axes[-1]:
         ax.set_xlabel("test inputs, sorted by y")
     axes[0, 0].legend(fontsize=8, frameon=False)
     fig.suptitle(
-        "One flat Gaussian Pauli target y = Σ o_a ⟨P_a⟩ and its ridge reconstruction, "
-        "N = 4, T = 4N (i.i.d.: Haar states and Born shots; flat: Gaussian shot model)",
+        f"Ridge reconstruction of one linear target, N = 4, p = {P}, T = 4N, "
+        f"rank J = {span.shape[1]} of 255 (i.i.d.: Haar states and Born shots; "
+        "flat: Gaussian shot model)",
         fontsize=11,
     )
     fig.tight_layout()
     fig.savefig(a.out / "reconstruction_N4.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
-    summary = {
-        k: {x: v[x] for x in ("r2", "r2_theory", "lambda")} for k, v in data.items()
-    }
-    (a.out / "reconstruction_N4.json").write_text(json.dumps(summary, indent=1) + "\n")
+    (a.out / "reconstruction_N4.json").write_text(json.dumps(data, indent=1) + "\n")
 
 
 if __name__ == "__main__":
