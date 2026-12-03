@@ -256,7 +256,29 @@ def rank_bounds(n: int) -> dict[str, dict[str, float]]:
     }
 
 
-def mincut_bits(masks: np.ndarray) -> int:
+def _forward_cone(masks: np.ndarray, final: bool) -> list[list[bool]]:
+    """Gates with a record in their future, layer by layer (``brick_pairs``).
+
+    A gate whose two output legs never reach a record is traced out: by
+    unitarity it contracts to the identity, and it must not carry flow. With
+    the final readout every gate is kept.
+    """
+    depth, n = masks.shape
+    alive = [final] * n
+    keep: list[list[bool]] = []
+    for t in reversed(range(depth)):
+        for site in np.flatnonzero(masks[t]).tolist():
+            alive[site] = True
+        layer = []
+        for left in reversed(brick_pairs(n)):
+            kept = alive[left] or alive[left + 1]
+            alive[left] = alive[left + 1] = kept
+            layer.append(kept)
+        keep.append(layer[::-1])
+    return keep[::-1]
+
+
+def mincut_bits(masks: np.ndarray, final: bool = True) -> int:
     """Minimum cut, in bits, between the input and the records of a mask.
 
     The matrix ``A`` (records x Pauli monomials) is a tensor network on the
@@ -267,7 +289,11 @@ def mincut_bits(masks: np.ndarray) -> int:
     - a gate is a node joining its four legs;
     - a ``Z`` measurement keeps the diagonal part only: the leg enters with
       1 bit, leaves with 1 bit, and 1 bit goes to the record;
-    - the final readout takes 1 bit per site.
+    - the final readout takes 1 bit per site (``final=True``); without it
+      the record is the mid-circuit bits only, and the legs that leave the
+      last layer are traced out (no edge to the sink), and so is every
+      gate with no record in its future light cone (it contracts to the
+      identity by unitarity).
 
     Two cuts give the known bounds: cutting every record gives ``N + K``
     (``K`` mid-circuit measurements, the last layer excluded since it
@@ -281,10 +307,11 @@ def mincut_bits(masks: np.ndarray) -> int:
     Args:
         masks: Boolean array ``(T, n)`` of the mid-circuit measurements, the
             layer convention of :func:`effect_rank`.
+        final: Whether the record ends with the readout of every site.
 
     Returns:
         The capacity ``C`` of the minimum cut, an integer from ``n`` to
-        ``2 n``.
+        ``2 n`` with the final readout, from ``0`` to ``2 n`` without.
     """
     masks = np.asarray(masks, dtype=bool)
     depth, n = masks.shape
@@ -297,14 +324,16 @@ def mincut_bits(masks: np.ndarray) -> int:
         capacity[(a, b)] = capacity.get((a, b), 0) + c
         capacity[(b, a)] = capacity.get((b, a), 0) + c
 
+    keep = _forward_cone(masks, final)
     leg = [source] * n
     bits = [2] * n
     for t in range(depth):
-        for left in brick_pairs(n):
+        for left, kept in zip(brick_pairs(n), keep[t], strict=True):
             gate = nodes
             nodes += 1
             for s in (left, left + 1):
-                link(leg[s], gate, bits[s])
+                if kept:
+                    link(leg[s], gate, bits[s])
                 leg[s], bits[s] = gate, 2
         for site in np.flatnonzero(masks[t]).tolist():
             meas = nodes
@@ -312,8 +341,9 @@ def mincut_bits(masks: np.ndarray) -> int:
             link(leg[site], meas, 1)
             link(meas, sink, 1)
             leg[site], bits[site] = meas, 1
-    for s in range(n):
-        link(leg[s], sink, 1)
+    if final:
+        for s in range(n):
+            link(leg[s], sink, 1)
     rows = np.array([a for a, _ in capacity], dtype=np.int64)
     cols = np.array([b for _, b in capacity], dtype=np.int64)
     values = np.array(list(capacity.values()), dtype=np.int32)

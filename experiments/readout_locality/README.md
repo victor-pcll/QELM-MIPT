@@ -533,3 +533,51 @@ of the mid-circuit record is built exactly, cost `~4^N`).
   `p`, with a maximum that moves from `p ≈ 0.4` (`N = 3`) to `p ≈ 0.2`
   (`N = 6`). The crossing points drift (`p ≈ 0.3` for `N = 3, 4`, `≈ 0.17`
   for `N = 5, 6`), so no `p_c` can be read at these sizes.
+
+**Haar at large `N`** (`learnability_haar_mincut.py`,
+`plot_learnability_haar_mincut.py`, same masks, `N = 3` to 128, 400
+circuits). For Haar gates the dimension `D` of the effect span depends on
+the mask only and is bounded by `2^C`, `C` the minimum cut between the input
+and the mid-circuit records (`effect_rank.mincut_bits(masks, final=False)`:
+no readout legs, and gates with no record in their future are traced out,
+since they contract to the identity). A max-flow gives `C` for any `N`.
+Against the exact span at `N = 3` to 6 (same masks), `D = 2^C` on 99% of the
+circuits, otherwise `0.75·2^C ≤ D < 2^C`; the mean `R²` is biased up by at
+most 1.3%. At `N = 7` (`haar_rank_exact.py`, rank alone, 24
+circuits × 12 values of `p`, up to 9 min and 6 GB per task) the exact rank
+equals `2^C` on all 288 cases. Beyond, the exact rank is out of reach near
+the transition (`N = 8`: `D ≈ 10^4` vectors of size `4^8`). Only the flat prior is accessible this way (iid needs the
+projector on the span).
+
+![haar large N](figures/learnability_haar_large_n.png)
+
+- With `δ = (2N − log2 D)/N` the missing bits per qubit,
+  `R²_flat(∞) ≈ 2^(−Nδ)` and `η ≈ 2^(N(1−δ))`. At large `N`, `δ(p)`
+  converges to a smooth curve, `≈ 0.09` at `p = 0.02` rising linearly to
+  `≈ 0.4` at `p = 0.32`: `R²` falls and `η` grows exponentially at every
+  `p`, with no crossing and no feature near `p_c`.
+- The non-monotonic `R²` at `N ≤ 6` is a finite-depth crossover: the record
+  holds `K ≈ 2pN²` bits and fills the `2N` bits of the operator space only
+  for `p ≳ 1/N`. The minimum of `δ` sits at `p* ≈ 1.3/N` (inset), which is
+  the drifting maximum of `R²` and the drifting crossings of the small sizes.
+- `C` is set by the first measurements (each turns a 2-bit operator leg into
+  1 bit), not by the bulk of the circuit: without the final readout the Haar
+  `R²(∞)` carries no signature of the transition at large `N`.
+
+    for n in 3 4 5 6 7 8 12 16 24 32 48 64 96 128; do
+      OMP_NUM_THREADS=1 uv run python experiments/readout_locality/learnability_haar_mincut.py --n $n --out outputs/order2
+    done
+    OMP_NUM_THREADS=1 uv run python experiments/readout_locality/haar_rank_exact.py --n 7 --circuits 24 --workers 3 \
+      --p 0.05 0.08 0.1 0.12 0.14 0.16 0.18 0.2 0.25 0.3 0.4 0.5 --out outputs/order2
+    uv run python experiments/readout_locality/plot_learnability_haar_mincut.py --data outputs/order2
+
+**Order infinity against order 2** (`learnability_order2.py`,
+`plot_learnability_order2.py`, same circuits, `N = 16` to 128). The order-2
+readout reads the distinct strings of the alive singles and pairs, `D_2` of
+them, so `η(2) = D_2/(2^N − 1)`. `D_2` grows only like the number of pairs
+(`~10^2–10^3`), so `η(2)` falls as `2^(−N)` at every `p` (`4·10^-4`,
+`2·10^-8`, `2·10^-17`, `10^-36` at `p = 0.08`) and depends only weakly on `p`.
+The learnable bits per site `log2(1 + D_2)/N` halve when `N` doubles, at
+every `p`. The transition seen at `k = ∞` does not carry over to `k = 2`.
+
+![order2](figures/learnability_order2.png)
