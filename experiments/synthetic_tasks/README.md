@@ -13,7 +13,7 @@ formula.
 
 | | |
 | --- | --- |
-| Script(s) | `experiments/synthetic_tasks/run.py` (Monte Carlo), `analyse.py` (figures) |
+| Script(s) | `experiments/synthetic_tasks/run.py` (Monte Carlo), `analyse.py` (figures), `reconstruction.py` (one task) |
 | Library | `QELM.evaluation.synthetic_tasks` (tests: `tests/test_synthetic_tasks.py`) |
 | Physical model | periodic Haar brickwork, `Z` measurement of each site with probability `p` after every half-layer, `T = 4N`, no final readout (as in #407) |
 | System sizes `N` | 4, 6, 8 |
@@ -132,6 +132,27 @@ triangle).
   `p` and `K`, with `Y` from -120 to -1 (`N = 4`) and down to -5e4 (`N = 8`). The
   formula with `sigma^2 = 1/(2^N + 1)` and the mismatched `lambda` predicts this.
 
+## What one task looks like (`figures/reconstruction_N4.png`)
+
+![reconstruction](figures/reconstruction_N4.png)
+
+**Figure 4.** One flat target `y = sum_a o_a <P_a>` (fixed `o`) and its ridge
+reconstruction `y_hat` on 300 test inputs sorted by `y`, `N = 4`, one circuit per `p`
+(0.06, 0.16, 0.30), `K = 1` and 4096. Rows 1-2: i.i.d. prior, Haar states and Born shots,
+`lambda = (2^N + 1)/K`. Rows 3-4: flat prior, `g ~ N(0, I)` and the Gaussian shot model
+`phi ~ N(K J_S g, K J_S)` (no state has this prior), `lambda = 1/K`. Titles: test `R^2`
+of this target and the exact flat-target mean `R^2` of the circuit
+(`reconstruction.py`).
+
+- At `K = 1`, where the transition is seen, `R^2` is 0.001-0.003 (i.i.d.) and 0.02-0.05
+  (flat): `y_hat` is a strongly shrunk, nearly flat cloud. The test `R^2` of one target
+  on 300 inputs has a statistical error of about 0.08, so the single-task `R^2` cannot
+  show the transition; the Monte Carlo above measures the target average instead.
+- At `K = 4096` (`lambda << mu_bar`, rank regime) a visible part of the target is
+  reconstructed, `R^2` up to 0.4-0.5 for these circuits. It is not monotone in `p`: at
+  `p = 0.06` the circuit measures only a few sites, so few distinct records exist and
+  `J` has a low rank.
+
 ## Reading
 
 - With the matched ridge and the i.i.d. prior, the transition of `Delta` is a
@@ -166,6 +187,7 @@ triangle).
     uv run python experiments/synthetic_tasks/run.py --n 8 --circuits 24 --states 16
     uv run python experiments/synthetic_tasks/analyse.py \
         --born-runs /path/to/born-budget-407/runs
+    uv run python experiments/synthetic_tasks/reconstruction.py   # a few minutes
 
 The Monte Carlo runs (`runs/`, about 155 MB) are not committed; they are in the
 project folder `synthetic-tasks-418/runs/`. `analyse.py` caches the theory curves of the
