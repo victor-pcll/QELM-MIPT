@@ -50,7 +50,6 @@ from QELM.evaluation.transition_map import (  # noqa: E402
     PRIORS,
     Prior,
     deficit_estimate,
-    fit_log2_mu_bar,
     mu_bar_model,
     ridge_lambda,
 )
@@ -497,7 +496,9 @@ def figure_map(
     calibration: shift of ``p_c`` against ``lambda / mu_bar`` of ``N = 4``.
     """
     measured = sorted(mu_bar)
-    a, b = fit_log2_mu_bar(measured, [mu_bar[k][0] for k in measured])
+    a, b, _, _ = weighted_log2_fit(
+        measured, [mu_bar[k][0] for k in measured], [mu_bar[k][1] for k in measured]
+    )
     n_last = measured[-1]
 
     def mb_of(n: np.ndarray) -> np.ndarray:
@@ -764,6 +765,177 @@ def figure_map(
     return summary
 
 
+def weighted_log2_fit(
+    sizes: Any, mean: Any, err: Any
+) -> tuple[float, float, float, float]:
+    """Weighted fit ``log2 mu_bar = a + b N``: ``(a, b, sigma_a, sigma_b)``.
+
+    Weights ``1 / sigma^2`` with ``sigma = err / (mean ln 2)``; the errors are
+    from the covariance, scaled by ``sqrt(chi^2 / dof)`` when it exceeds 1.
+    """
+    x = np.asarray(sizes, float)
+    y = np.log2(np.asarray(mean, float))
+    sig = np.asarray(err, float) / (np.asarray(mean, float) * np.log(2))
+    w = 1 / sig**2
+    design = np.vstack([np.ones_like(x), x]).T
+    cov = np.linalg.inv(design.T @ (design * w[:, None]))
+    coef = cov @ design.T @ (w * y)
+    dof = len(x) - 2
+    if dof > 0:
+        chi2 = float(np.sum(w * (y - design @ coef) ** 2))
+        cov = cov * max(1.0, chi2 / dof)
+    return (
+        float(coef[0]),
+        float(coef[1]),
+        float(np.sqrt(cov[0, 0])),
+        float(np.sqrt(cov[1, 1])),
+    )
+
+
+def figure_mu_bar(
+    ls: dict[str, Any], mu_bar: dict[int, tuple[float, float]], out: Path
+) -> dict[str, Any]:
+    """Fit of ``mu_bar(N) = 2^(a + b N)``: at ``p = 0.17`` and against ``p``."""
+    cols = blues(len(ls["mu_bar"]) + 1)
+    fig, axes = plt.subplots(
+        1, 3, figsize=(16.5, 4.6), gridspec_kw={"width_ratios": [1.1, 1, 1]}
+    )
+    # (a) mu_bar(N, p) against p for each N (#407 runs).
+    ax = axes[0]
+    for col, (n_str, d) in zip(
+        cols, sorted(ls["mu_bar"].items(), key=lambda kv: int(kv[0])), strict=False
+    ):
+        ax.errorbar(
+            d["p"],
+            d["mean"],
+            yerr=d["err"],
+            fmt="o-",
+            color=col,
+            label=f"N = {n_str}",
+            **STYLE,
+        )
+    for n, (m, e) in mu_bar.items():
+        if str(n) not in ls["mu_bar"] or n >= 10:
+            ax.errorbar(
+                [float(P_MAP)],
+                [m],
+                yerr=[e],
+                fmt="D",
+                color="#08306b",
+                ms=5,
+                capsize=2,
+                mfc="white",
+            )
+    ax.axvline(float(P_MAP), color="0.35", lw=0.8, ls="--")
+    ax.set_yscale("log")
+    ax.set_xlabel("$p$")
+    ax.set_ylabel(r"$\bar\mu = E[\mathrm{Tr}\,J^2] / E[\mathrm{Tr}\,J]$")
+    ax.set_title(
+        r"(a) $\bar\mu(N, p)$; diamonds: new runs at $p$ = 0.17", fontsize=10.5
+    )
+    ax.legend(frameon=False, fontsize=8.5, ncol=2)
+    # (b) fit at p = 0.17.
+    ax = axes[1]
+    ns = np.array(sorted(mu_bar))
+    m = np.array([mu_bar[k][0] for k in ns])
+    e = np.array([mu_bar[k][1] for k in ns])
+    a, b, sa, sb = weighted_log2_fit(ns, m, e)
+    ax.errorbar(
+        ns,
+        m,
+        yerr=e,
+        fmt="o",
+        color="#08306b",
+        ms=5,
+        capsize=2,
+        label=r"measured, $p$ = 0.17",
+    )
+    xx = np.linspace(3.5, max(ns) + 2.5, 100)
+    ax.plot(
+        xx,
+        2.0 ** (a + b * xx),
+        color="#08306b",
+        lw=1.1,
+        label=rf"fit $2^{{{a:.2f} - {abs(b):.3f} N}}$"
+        "\n"
+        rf"slope $b$ = {b:.3f} ± {sb:.3f}",
+    )
+    ax.plot(
+        xx,
+        0.44 * 2.0 ** (-0.43 * (xx - 4)),
+        color="#e31a1c",
+        lw=0.9,
+        ls=":",
+        label=r"$0.44 \cdot 2^{-0.43 (N-4)}$ (#407)",
+    )
+    ax.set_yscale("log", base=2)
+    ax.set_xlabel("$N$ (qubits)")
+    ax.set_ylabel(r"$\bar\mu(N, p = 0.17)$ (log$_2$ scale)")
+    ax.set_title(r"(b) fit $\log_2 \bar\mu = a + bN$ at $p$ = 0.17", fontsize=10.5)
+    ax.legend(frameon=False, fontsize=8.8)
+    # (c) slope b against p, from the sizes measured at that p.
+    ax = axes[2]
+    p_common = [0.10, 0.14, 0.17, 0.20, 0.24]
+    rows = []
+    for pp in p_common:
+        xs, ms, es = [], [], []
+        for n_str, d in ls["mu_bar"].items():
+            pg = np.array(d["p"])
+            if pg.min() - 1e-9 <= pp <= pg.max() + 1e-9:
+                xs.append(int(n_str))
+                ms.append(float(np.interp(pp, pg, d["mean"])))
+                es.append(float(np.interp(pp, pg, d["err"])))
+        if abs(pp - float(P_MAP)) < 1e-9:
+            xs, ms, es = list(ns), list(m), list(e)
+        if len(xs) >= 3:
+            fa, fb, _, fsb = weighted_log2_fit(xs, ms, es)
+            rows.append((pp, fb, fsb, max(xs)))
+    pr = np.array([r[0] for r in rows])
+    ax.errorbar(
+        pr,
+        [r[1] for r in rows],
+        yerr=[r[2] for r in rows],
+        fmt="s-",
+        color="k",
+        ms=4.5,
+        capsize=2,
+        mfc="white",
+        lw=1.0,
+    )
+    for pp, fb, _, nmax in rows:
+        ax.annotate(
+            f"N ≤ {nmax}",
+            (pp, fb),
+            xytext=(4, 6),
+            textcoords="offset points",
+            fontsize=7.5,
+        )
+    ax.axhline(-0.43, color="#e31a1c", lw=0.9, ls=":")
+    ax.axvline(float(P_MAP), color="0.35", lw=0.8, ls="--")
+    ax.set_xlabel("$p$")
+    ax.set_ylabel(r"slope $b$ of $\log_2 \bar\mu(N)$")
+    ax.set_title(r"(c) slope $b(p)$ of the fit", fontsize=10.5)
+    fig.suptitle(
+        "Typical eigenvalue of the Fisher frame, Haar, Z measurements, "
+        r"no final readout, T = 4N: $\bar\mu(N) \approx 2^{a + bN}$",
+        fontsize=12,
+    )
+    fig.tight_layout()
+    fig.savefig(out / "mu_bar_fit.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return {
+        "p": float(P_MAP),
+        "a": a,
+        "b": b,
+        "sigma_a": sa,
+        "sigma_b": sb,
+        "sizes": ns.tolist(),
+        "slope_vs_p": [
+            {"p": r[0], "b": r[1], "sigma_b": r[2], "N_max": r[3]} for r in rows
+        ],
+    }
+
+
 REGIME_COLORS = ("#f4a582", "#fee391", "#92c5de")  # no crossing, shifted, Delta
 
 
@@ -780,7 +952,7 @@ def boundary_band(
     measured = sorted(mu_bar)
     m = np.array([mu_bar[k][0] for k in measured])
     e = np.array([mu_bar[k][1] for k in measured])
-    a, b = fit_log2_mu_bar(measured, m)
+    a, b, _, _ = weighted_log2_fit(measured, m, e)
     logm = np.interp(n_axis, measured, np.log2(m))
     inside = n_axis <= measured[-1]
     n_last = measured[-1]
@@ -790,7 +962,7 @@ def boundary_band(
     draws = []
     for _ in range(n_boot):
         mm = np.maximum(m + e * rng.normal(size=len(m)), 1e-6)
-        _, bb = fit_log2_mu_bar(measured, mm)
+        _, bb, _, _ = weighted_log2_fit(measured, mm, e)
         draws.append(
             np.where(inside, central, mm[-1] * 2.0 ** (bb * (n_axis - n_last)))
         )
@@ -1013,8 +1185,11 @@ def main() -> None:
     ls = json.loads(args.lambda_scale.read_text())
     mu_bar: dict[int, tuple[float, float]] = {}
     for n_str, d in ls["mu_bar"].items():
-        i = int(np.argmin(abs(np.array(d["p"]) - float(P_MAP))))
-        mu_bar[int(n_str)] = (d["mean"][i], d["err"][i])
+        pg = np.array(d["p"])
+        mu_bar[int(n_str)] = (
+            float(np.interp(float(P_MAP), pg, d["mean"])),
+            float(np.interp(float(P_MAP), pg, d["err"])),
+        )
     n_circuits: dict[str, int] = {}
     if args.moments_runs is not None:
         for path in sorted(args.moments_runs.glob("haar_N*.json")):
@@ -1035,6 +1210,7 @@ def main() -> None:
     mp = figure_map(mu_bar, fss, inf, cal, args.out)
     mp["mu_bar_circuits_from_moments"] = n_circuits
     mp["heatmap"] = figure_heatmap(mu_bar, fss, inf, args.out)
+    mp["mu_bar_weighted_fit"] = figure_mu_bar(ls, mu_bar, args.out)
     lam_chk = np.logspace(0, 3, 13)
     check = {}
     for n in SIZES:
