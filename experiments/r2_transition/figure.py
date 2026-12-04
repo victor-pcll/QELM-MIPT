@@ -536,7 +536,7 @@ def phase_diagram(s: dict[str, Any], out: Path) -> None:
                 mew=0.5, ms=4.5, elinewidth=0.9, capsize=1.5, zorder=5,
                 clip_on=False)  # fmt: skip
     ax.set_yscale("log")
-    ax.set_ylim(kk.min() * 0.92, kk.max() * 1.09)
+    ax.set_ylim(kk.min(), kk.max())
     ax.set_xlim(pp.min(), pp.max())
     ax.set_xlabel("$p$")
     ax.set_ylabel("shots per input $K$")
