@@ -69,6 +69,7 @@ commands and every option of the launchers.
 | [`QELM_S/`](QELM_S/README.md) | entanglement entropy and phase label, TFIM vs Floquet / Haar / U(1) | Floquet vs continuous, phase classification (task 1C) |
 | [`diagnostics/`](diagnostics/README.md) | chaos and locality of every reservoir | why a reservoir shows the MIPT or not |
 | [`double_descent/`](double_descent/README.md) | MNIST with a QELM readout | statistics of the readout |
+| [`purity_recognition/`](purity_recognition/README.md) | pure vs maximally mixed input from `K` shots, pair statistic, Haar `N` = 4-8 (moments to 10) | does a state-phase recognition task see the MIPT (task 2, #427) |
 | [`example/`](example/README.md) | test sweep and template script | smoke test |
 
 ## Run the test experiment
