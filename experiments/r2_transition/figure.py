@@ -383,13 +383,10 @@ def as_curve(raw: list[list[float]]) -> Curve:
     return (np.array(raw[0]), np.array(raw[1]), np.array(raw[2]))
 
 
-def figure(s: dict[str, Any], out: Path) -> None:
-    cl, fl, hm = s["clean"], s["infinite"], s["heatmap"]
+def clean_and_failing(axs: Any, s: dict[str, Any]) -> None:
+    """Panels (a) K = 1 and (b) K huge, on the same axes and scale."""
+    cl, fl = s["clean"], s["infinite"]
     pc, nu, dpc, dnu = cl["p_c"], cl["nu"], cl["p_c_err"], cl["nu_err"]
-    fig, axs = plt.subplots(
-        1, 3, figsize=(7.0, 2.35), gridspec_kw={"width_ratios": [1, 1, 1.18]}
-    )
-
     # (a) clean case
     ax = axs[0]
     cols = blues(tuple(cl["fit_sizes"]))
@@ -436,6 +433,16 @@ def figure(s: dict[str, Any], out: Path) -> None:
     k_exp = int(round(np.log2(fl["K"])))
     ax.set_title(rf"(b) $K=2^{{{k_exp}}}$: no crossing", fontsize=8, loc="left")
     ax.legend(loc="center right", frameon=False, handlelength=1.6, labelspacing=0.2)
+
+
+def figure(s: dict[str, Any], out: Path) -> None:
+    cl, hm = s["clean"], s["heatmap"]
+    pc, dpc = cl["p_c"], cl["p_c_err"]
+    fig, axs = plt.subplots(
+        1, 3, figsize=(7.0, 2.35), gridspec_kw={"width_ratios": [1, 1, 1.18]}
+    )
+
+    clean_and_failing(axs, s)
 
     # (c) phase diagram
     ax = axs[2]
@@ -498,42 +505,74 @@ def figure(s: dict[str, Any], out: Path) -> None:
     plt.close(fig)
 
 
+def two_panels(s: dict[str, Any], out: Path) -> None:
+    """Full-width figure: (a) K = 1 crossing and (b) K huge, no crossing."""
+    fig, axs = plt.subplots(1, 2, figsize=(7.0, 2.6))
+    clean_and_failing(axs, s)
+    fig.tight_layout(pad=0.3, w_pad=1.2)
+    fig.savefig(out / "fig_r2_k1_vs_kbig.pdf", dpi=300)
+    fig.savefig(out / "fig_r2_k1_vs_kbig.png", dpi=250)
+    plt.close(fig)
+
+
+PAIRS = (((6, 8), ":"), ((8, 10), "--"), ((10, 12), "-."))
+
+
 def phase_diagram(s: dict[str, Any], out: Path) -> None:
-    """Single-column figure: the phase diagram of panel (c) alone, simplified."""
+    """Heatmap of dY/dN in the (p, K) plane with the crossing of each size pair."""
     cl, hm = s["clean"], s["heatmap"]
     kk, pp = np.array(hm["K"]), np.array(hm["p"])
     z = np.array(hm["slope_dY_dN"])
     vmax = float(np.nanpercentile(np.abs(z), 97))
-    fig, ax = plt.subplots(figsize=(3.4, 2.6))
+    fig, ax = plt.subplots(figsize=(5.6, 2.8))
     m = ax.pcolormesh(pp, kk, z, cmap="RdBu", shading="nearest", rasterized=True,
                       norm=TwoSlopeNorm(0.0, vmin=-vmax, vmax=vmax))  # fmt: skip
-    ax.contour(pp, kk, z, levels=[0.0], colors="k", linewidths=1.2)
+    ax.contour(pp, kk, z, levels=[0.0], colors="k", linewidths=1.3)
+    for (x, y), ls in PAIRS:
+        ax.contour(pp, kk, np.array(hm["pair_differences"][f"{x}/{y}"]),
+                   levels=[0.0], colors="0.2", linewidths=0.8,
+                   linestyles=ls)  # fmt: skip
     ax.errorbar(cl["p_c"], 1.0, xerr=cl["p_c_err"], fmt="o", color=DARK, mec="white",
-                mew=0.5, ms=4, elinewidth=0.9, capsize=1.5, zorder=5,
+                mew=0.5, ms=4.5, elinewidth=0.9, capsize=1.5, zorder=5,
                 clip_on=False)  # fmt: skip
     ax.set_yscale("log")
     ax.set_ylim(kk.min() * 0.92, kk.max() * 1.09)
     ax.set_xlim(pp.min(), pp.max())
     ax.set_xlabel("$p$")
     ax.set_ylabel("shots per input $K$")
-    box = {"boxstyle": "round,pad=0.25", "fc": "white", "ec": "none", "alpha": 0.85}
-    ax.text(0.113, 1.6, "Mixed phase\n" + r"($\Delta_2>0$)", fontsize=7,
-            color="#67001f", ha="center", linespacing=1.1, bbox=box)  # fmt: skip
-    ax.text(0.205, 1.6, "Purified phase\n" + r"($\Delta_2\to0$)", fontsize=7,
-            color="#053061", ha="center", linespacing=1.1, bbox=box)  # fmt: skip
-    ax.annotate("", xy=(1.035, 0.97), xytext=(1.035, 0.03), xycoords="axes fraction",
-                arrowprops={"arrowstyle": "->", "lw": 0.8, "color": "0.2"},
-                annotation_clip=False)  # fmt: skip
-    renyi = r"R$\acute{\rm e}$nyi"
-    ax.text(1.06, 0.5, rf"{renyi}-2 (trace) $\rightarrow$ {renyi}-0 (rank)",
-            transform=ax.transAxes, rotation=90, ha="left", va="center",
-            fontsize=6.5, color="0.2")  # fmt: skip
-    cb = fig.colorbar(m, ax=ax, pad=0.12)
+    box = {"boxstyle": "round,pad=0.3", "fc": "white", "ec": "none", "alpha": 0.85}
+    ax.text(0.118, 3.0, "Mixed\nno inference", fontsize=7.5, color="#67001f",
+            ha="center", va="center", linespacing=1.15, bbox=box)  # fmt: skip
+    ax.text(0.208, 3.0, "Pure\ninference", fontsize=7.5, color="#053061",
+            ha="center", va="center", linespacing=1.15, bbox=box)  # fmt: skip
+    cb = fig.colorbar(m, ax=ax, pad=0.02)
     cb.set_label(r"$\partial Y/\partial N$ ($N=6$-$12$)", fontsize=7)
     cb.ax.tick_params(labelsize=6)
-    fig.tight_layout(pad=0.3)
-    fig.savefig(out / "fig_r2_phase_diagram.pdf", dpi=300)
-    fig.savefig(out / "fig_r2_phase_diagram.png", dpi=250)
+    handles = (
+        [Line2D([], [], color="k", lw=1.3, label=r"$\partial Y/\partial N=0$")]
+        + [
+            Line2D([], [], color="0.2", lw=0.8, ls=ls, label=f"$Y_{{{y}}}=Y_{{{x}}}$")
+            for (x, y), ls in PAIRS
+        ]
+        + [
+            Line2D(
+                [],
+                [],
+                color=DARK,
+                marker="o",
+                mec="white",
+                ls="none",
+                ms=4.5,
+                label=r"$p_c$ at $K=1$",
+            )  # fmt: skip
+        ]
+    )
+    fig.subplots_adjust(left=0.09, right=0.84, bottom=0.15, top=0.97)
+    fig.legend(handles=handles, loc="center left", bbox_to_anchor=(0.86, 0.5),
+               frameon=False, fontsize=7, handlelength=2.4,
+               labelspacing=0.8)  # fmt: skip
+    fig.savefig(out / "fig_r2_phase_diagram.pdf", dpi=300, bbox_inches="tight")
+    fig.savefig(out / "fig_r2_phase_diagram.png", dpi=250, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -555,6 +594,7 @@ def main() -> None:
         args.out.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(summary, indent=1))
     figure(summary, args.out)
+    two_panels(summary, args.out)
     phase_diagram(summary, args.out)
     cl = summary["clean"]
     print(

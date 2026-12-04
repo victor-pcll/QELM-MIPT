@@ -102,12 +102,20 @@ not the purity, and larger sizes learn more at every `p`; thick line:
   `K = 64`, 6/8 crosses at 0.108, 8/10 at 0.142 and 10/12 still at 0.163. The larger
   the sizes, the larger the `K` they tolerate (`K* ~ 2^N`, #416).
 
+Two report figures are also drawn from the same summary:
+
+![K=1 vs K big](figures/fig_r2_k1_vs_kbig.png)
+
+**Panels (a) and (b) alone** (`fig_r2_k1_vs_kbig.pdf`, full width): the clean `K = 1`
+crossing with its fit and collapse, and the `K = 2^21` case with no crossing, on the
+same axes.
+
 ![phase diagram](figures/fig_r2_phase_diagram.png)
 
-**Phase diagram alone** (`fig_r2_phase_diagram.pdf`, single column): panel (c) with only
-the line `dY/dN = 0`, the two phases named (mixed, `Delta_2 > 0`; purified,
-`Delta_2 -> 0`) and an arrow along `K` for the crossover of the readout from Rényi-2
-(trace, `E[W]`) to Rényi-0 (rank, min cut).
+**Phase diagram alone** (`fig_r2_phase_diagram.pdf`): the heatmap of `dY/dN` with the
+line `dY/dN = 0`, the crossing line of each size pair (6/8, 8/10, 10/12) and the
+`K = 1` value of `p_c`. The left phase is labelled "Mixed, no inference" and the right
+phase "Pure, inference".
 
 ## Reading
 
