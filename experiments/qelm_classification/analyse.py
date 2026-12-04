@@ -336,8 +336,11 @@ def plot_ideal(data: dict, fisher: dict, out: Path, shots: int = 64) -> dict:
     """
     from scipy.stats import norm
 
-    kinds = (("pair", r"$b_i \oplus b_{i+N/2}$"), ("half", "parity of N/2 sites"),
-             ("parity", "parity of all N"))
+    kinds = (
+        ("pair", r"$b_i \oplus b_{i+N/2}$"),
+        ("half", "parity of N/2 sites"),
+        ("parity", "parity of all N"),
+    )
     sizes = sorted({k[1] for k in fisher} & {k[4] for k in data if k[0] == "basis"})
     cmap = plt.get_cmap("Blues")
     color = dict(zip(sizes, cmap(np.linspace(0.45, 0.95, len(sizes))), strict=True))
@@ -350,29 +353,56 @@ def plot_ideal(data: dict, fisher: dict, out: Path, shots: int = 64) -> dict:
                 continue
             p, y, e, _ = f[n]
             ideal = norm.cdf(np.sqrt(shots * y / (2**n + 1)))
-            ax.plot(p, ideal, "--", color=color[n], lw=1.2,
-                    label=rf"N = {n}, ideal $\Phi(\sqrt{{K J_{{aa}}}})$")
-            record.setdefault(kind, {})[str(n)] = {"p": p.tolist(),
-                                                   "ideal": ideal.tolist()}
+            ax.plot(
+                p,
+                ideal,
+                "--",
+                color=color[n],
+                lw=1.2,
+                label=rf"N = {n}, ideal $\Phi(\sqrt{{K J_{{aa}}}})$",
+            )
+            record.setdefault(kind, {})[str(n)] = {
+                "p": p.tolist(),
+                "ideal": ideal.tolist(),
+            }
             for order, mk in ((1, "o"), (2, "s")):
                 c = curves(data, "basis", kind, order, shots).get(n)
                 if c is None:
                     continue
-                ax.errorbar(c[0], c[1], c[2], fmt=mk + "-", ms=3.2, lw=0.9,
-                            elinewidth=0.8, capsize=0, color=color[n],
-                            mfc="white" if order == 2 else color[n],
-                            label=f"N = {n}, QELM readout, order {order}")
+                ax.errorbar(
+                    c[0],
+                    c[1],
+                    c[2],
+                    fmt=mk + "-",
+                    ms=3.2,
+                    lw=0.9,
+                    elinewidth=0.8,
+                    capsize=0,
+                    color=color[n],
+                    mfc="white" if order == 2 else color[n],
+                    label=f"N = {n}, QELM readout, order {order}",
+                )
                 record[kind][str(n)][f"order{order}"] = c[1].tolist()
         ax.axhline(0.5, color="0.6", lw=0.7, ls=":")
         ax.set_title(f"{title}, K = {shots}", fontsize=10)
         ax.set_xlabel("p")
     axes[0].set_ylabel("test accuracy")
     handles, labels = axes[-1].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="center left", bbox_to_anchor=(1.0, 0.5),
-               frameon=False, fontsize=8.8, labelspacing=0.9)
-    fig.suptitle("Global labels of the basis-state control: what the record holds "
-                 "(ideal linear readout of the whole record, from the exact $J_{aa}$) "
-                 "and what the QELM readout gets", fontsize=10)
+    fig.legend(
+        handles,
+        labels,
+        loc="center left",
+        bbox_to_anchor=(1.0, 0.5),
+        frameon=False,
+        fontsize=8.8,
+        labelspacing=0.9,
+    )
+    fig.suptitle(
+        "Global labels of the basis-state control: what the record holds "
+        "(ideal linear readout of the whole record, from the exact $J_{aa}$) "
+        "and what the QELM readout gets",
+        fontsize=10,
+    )
     fig.tight_layout()
     fig.savefig(out, dpi=200, bbox_inches="tight")
     plt.close(fig)
