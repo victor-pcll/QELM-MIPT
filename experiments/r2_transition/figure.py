@@ -10,14 +10,17 @@ the ridge ``(J + lambda)^-1 phi / K`` with the matched i.i.d. prior,
     samples of ``Delta_2`` of ``pc_nu_no_readout`` (``W = 2^(N - Delta_2) - 1``,
     ``N = 4-12``, ``T = 4N``). Crossing and Houdayer-Hartmann collapse of
     ``N = 6-12`` give ``p_c`` and ``nu``.
-(b) Failing case, ``K = 128``: ``task_r2`` on the spectra of #407
-    (``N = 4, 6, 8``, Richardson ``2 f(S) - f(S/2)``); no pair crosses.
-(c) Phase diagram in ``(p, K)``: ``Y_8 - Y_6`` from a weighted cubic fit in
-    ``p`` of each size at each ``K``; its zero line is the crossing ``p*(K)``.
+(b) Failing case, same sizes, ``K = 2^21``: ``Y`` from the exact Haar rank
+    ``2^C - 1`` (periodic min cut), the formula once ``lambda`` is far below the
+    spectrum of ``J``; no pair crosses.
+(c) Phase diagram in ``(p, K)``: ``dY/dN`` over ``N = 6-12`` (``N = 6, 8``
+    from the #407 spectra, ``N = 10, 12`` from the large-``lambda`` expansion),
+    with the crossing line of each pair.
 
     uv run python experiments/r2_transition/figure.py \\
         --pc-runs /path/to/pc-nu-no-readout/runs \\
-        --born-runs /path/to/born-budget-407/runs
+        --born-runs /path/to/born-budget-407/runs \\
+        --moments /path/to/transition-map-416/moments
     uv run python experiments/r2_transition/figure.py --plot-only
 """
 
@@ -38,6 +41,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.colors import TwoSlopeNorm  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 
 from QELM.evaluation.finite_size_scaling import Curve, crossings  # noqa: E402
 from QELM.evaluation.mincut_graph import periodic_mincut  # noqa: E402
@@ -55,6 +59,8 @@ FIT_SIZES = (6, 8, 10, 12)
 FIT_WINDOW = (0.12, 0.22)
 K_FAIL = 128  # top of the (p, K) grid, stored in the summary
 MASKS = 4000  # measurement patterns per p for the K = infinity panel
+K_BIG = 2**21  # K of panel (b), lambda_12 = 2e-3
+HEAT_SIZES = (6, 8, 10, 12)
 SIZES_B = (4, 6, 8)
 SHOTS = np.unique(
     np.concatenate([np.logspace(0, np.log10(K_FAIL), 57), 2.0 ** np.arange(8)])
@@ -198,12 +204,6 @@ def cubic(c: Curve, rng: np.random.Generator | None = None) -> np.ndarray:
     return np.polyval(np.polyfit(p, y, 3, w=1 / e), HEAT_P)
 
 
-def chi2_cubic(c: Curve) -> float:
-    p, y, e = window(c, *CUBIC_WINDOW)
-    coef = np.polyfit(p, y, 3, w=1 / e)
-    return float(np.sum(((y - np.polyval(coef, p)) / e) ** 2) / (len(p) - 4))
-
-
 def zero_crossing(d: np.ndarray) -> float | None:
     """Largest ``p`` where ``d`` goes from negative to positive."""
     idx = np.nonzero((d[:-1] < 0) & (d[1:] >= 0))[0]
@@ -239,7 +239,36 @@ def rank_curves(ps: np.ndarray) -> dict[int, Curve]:
     return out
 
 
-def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
+def mu_bar_10(moments: Path) -> tuple[np.ndarray, np.ndarray]:
+    """``mu_bar = E[Tr J^2] / E[Tr J]`` of ``N = 10`` against ``p`` (#416 moments)."""
+    run = json.loads((moments / "haar_N10.json").read_text())["runs"]
+    ps = sorted(run, key=float)
+    mb = [
+        np.mean([r["tr_j2"] for r in run[k]]) / np.mean([r["tr_j"] for r in run[k]])
+        for k in ps
+    ]
+    return np.array([float(k) for k in ps]), np.array(mb)
+
+
+def large_lambda_curve(
+    c1: Curve, n: int, k: float, mu_p: np.ndarray, mu_bar: np.ndarray
+) -> Curve:
+    """``Y(p, K)`` for ``lambda_N = (2^N + 1)/K >= 8`` from ``Tr J`` and ``Tr J^2``.
+
+    Per mode, ``lambda`` times the term of :func:`task_r2` at the matched
+    ``lambda`` is ``mu (1 + a x) / (1 + x)^2`` with ``x = mu / lambda`` and
+    ``a = 1 + 1/K``, i.e. ``mu - (1 - 1/K) mu^2 / lambda`` up to at most
+    ``mu^3 / lambda^2``. So ``Y = Y_1 [1 - (1 - 1/K) mu_bar / lambda]`` with a
+    relative remainder below ``mu_bar / lambda^2`` (``0 <= J <= 1``); ``Y_1`` is
+    ``E[W] / (2^N - 1)`` from :func:`one_shot_curves`.
+    """
+    lam = (2.0**n + 1) / k
+    mb = np.interp(c1[0], mu_p, mu_bar)
+    factor = 1 - (1 - 1 / k) * mb / lam
+    return (c1[0], c1[1] * factor, c1[2] * factor)
+
+
+def analyse(pc_runs: Path, born_runs: Path, moments: Path) -> dict[str, Any]:
     mod = pc_nu_module()
     a = one_shot_curves(pc_runs)
     fit_c = {n: window(a[n], *FIT_WINDOW) for n in FIT_SIZES}
@@ -251,34 +280,42 @@ def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
     fbest = mod.fit(fail, False)
     k1 = {n: window(grid_curve(grid, n, 1), 0.10, 0.24) for n in SIZES_B}
     inf_c = rank_curves(window(a[FIT_SIZES[0]], 0.10, 0.30)[0])
-    # Best collapse of log10(K Y), the same Houdayer-Hartmann fit as (a).
-    log_c = {
-        n: (c[0], np.log10(c[1]), c[2] / (c[1] * np.log(10))) for n, c in inf_c.items()
+    big = {
+        n: (c[0], c[1] * (1 + 1 / K_BIG) / K_BIG, c[2] * (1 + 1 / K_BIG) / K_BIG)
+        for n, c in inf_c.items()
     }
-    ibest = mod.fit(log_c, False)
-    # Phase diagram: Y_8 - Y_6 from cubic fits, and bootstrapped zero line.
-    heat = []
-    chi2 = {n: [] for n in (6, 8)}
+    # Phase diagram over N = 6-12: N = 6, 8 from the spectra, N = 10, 12 from
+    # Tr J (Born samples) and Tr J^2 (moments of #416; N = 12 scaled from N = 10
+    # by the ratio measured at p = 0.17). Each Y(p) is a weighted cubic in p.
+    mu_p, mb10 = mu_bar_10(moments)
+    ratio12 = 0.05545 / 0.07661  # mu_bar(12) / mu_bar(10) at p = 0.17 (#416)
+    mbs = {10: mb10, 12: mb10 * ratio12}
+    heat, pairs = [], {"6/8": [], "8/10": [], "10/12": []}
     for k in grid["K"]:
-        c6, c8 = grid_curve(grid, 6, k), grid_curve(grid, 8, k)
-        heat.append((cubic(c8) - cubic(c6)).tolist())
-        chi2[6].append(chi2_cubic(c6))
-        chi2[8].append(chi2_cubic(c8))
-    rng = np.random.default_rng(422)
+        sm = {}
+        for n in (6, 8):
+            # Shot dependence from the spectra, applied to the Born-sample Y_1 of
+            # (a): Y(p, K) = Y_1(p) * [Y(p, K) / Y(p, 1)]_spectra.
+            gk, g1 = grid_curve(grid, n, k), grid_curve(grid, n, 1)
+            c = window(a[n], *CUBIC_WINDOW)
+            rho = np.interp(c[0], gk[0], gk[1] / g1[1])
+            sm[n] = cubic((c[0], c[1] * rho, c[2] * rho))
+        for n in (10, 12):
+            c = window(a[n], *CUBIC_WINDOW)
+            sm[n] = cubic(large_lambda_curve(c, n, k, mu_p, mbs[n]))
+        ns = np.array(HEAT_SIZES, dtype=float)
+        stack = np.stack([sm[n] for n in HEAT_SIZES])
+        heat.append(np.polyfit(ns, stack, 1)[0].tolist())  # dY/dN per qubit
+        for key in pairs:
+            x, y = (int(v) for v in key.split("/"))
+            pairs[key].append((sm[y] - sm[x]).tolist())
     marks = []
     for k in MARK_K:
-        c6, c8 = grid_curve(grid, 6, k), grid_curve(grid, 8, k)
-        p0 = zero_crossing(cubic(c8) - cubic(c6))
-        boot = [zero_crossing(cubic(c8, rng) - cubic(c6, rng)) for _ in range(400)]
-        ok = np.array([b for b in boot if b is not None])
-        marks.append(
-            {
-                "K": k,
-                "p_star": p0,
-                "p_star_err": float(ok.std()) if len(ok) > 10 else None,
-                "found_fraction": len(ok) / len(boot),
-            }
-        )
+        row = {"K": k}
+        for key, z in pairs.items():
+            ki = int(np.argmin(np.abs(np.array(grid["K"]) - k)))
+            row[key] = zero_crossing(np.array(z[ki]))
+        marks.append(row)
     # mu_bar <= 1 since 0 <= J <= 1: a bound valid at every p.
     bias = {str(n): one_shot_bias_bound(1.0, n) for n in SIZES_A}
     return {
@@ -304,14 +341,15 @@ def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
             "spectra_K1_check": {str(n): [c.tolist() for c in k1[n]] for n in SIZES_B},
         },
         "infinite": {
-            "K": "infinity (lambda -> 0+)",
-            "source": "exact Haar rank 2^C of the span of the effects, C the "
-            f"periodic min cut, {MASKS} measurement patterns per p",
-            "observable": "K Y = (2^C - 1) (2^N + 1) / (2^N - 1), the K -> infinity "
-            "limit of K R^2 / R^2_pure (lambda far below the spectrum of J)",
-            "curves": {str(n): [c.tolist() for c in inf_c[n]] for n in FIT_SIZES},
-            "crossings": {f"{x}/{y}": v for (x, y), v in crossings(inf_c).items()},
-            "collapse_of_log10": {"p_c": ibest[0], "nu": ibest[1], "Q_min": ibest[2]},
+            "K": K_BIG,
+            "source": "exact Haar rank 2^C - 1 of J, C the periodic min cut, "
+            f"{MASKS} measurement patterns per p",
+            "observable": "Y = (1 + 1/K) (2^C - 1) (2^N + 1) / (K (2^N - 1)), the "
+            "matched-ridge formula once lambda = (2^N + 1)/K is far below the "
+            "non-zero spectrum of J (an upper bound on Y at any K)",
+            "curves": {str(n): [c.tolist() for c in big[n]] for n in FIT_SIZES},
+            "K_times_Y": {str(n): [c.tolist() for c in inf_c[n]] for n in FIT_SIZES},
+            "crossings": {f"{x}/{y}": v for (x, y), v in crossings(big).items()},
         },
         "k128": {
             "K": K_FAIL,
@@ -325,10 +363,13 @@ def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
         "heatmap": {
             "K": grid["K"],
             "p": HEAT_P.tolist(),
-            "y8_minus_y6": heat,
+            "slope_dY_dN": heat,
+            "sizes": list(HEAT_SIZES),
+            "pair_differences": pairs,
             "cubic_window": list(CUBIC_WINDOW),
-            "chi2_dof_cubic": {str(n): v for n, v in chi2.items()},
-            "zero_line": marks,
+            "pair_crossings": marks,
+            "mu_bar_10": {"p": mu_p.tolist(), "mu_bar": mb10.tolist()},
+            "mu_bar_12_over_10": ratio12,
         },
     }
 
@@ -359,7 +400,7 @@ def figure(s: dict[str, Any], out: Path) -> None:
     ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
     ax.axvline(pc, color="0.35", lw=0.7, ls="--")
     ax.set_xlim(0.095, 0.305)
-    ax.set_ylim(0.2, 1.02)
+    ax.set_ylim(0, 1.05)
     ax.set_xlabel("$p$")
     ax.set_ylabel(r"$Y=R^2/R^2_{\rm pure}$")
     ax.set_title(r"(a) $K=1$: transition", fontsize=8, loc="left")
@@ -379,7 +420,7 @@ def figure(s: dict[str, Any], out: Path) -> None:
             + "\n" + rf"$Q_{{\min}}={cl['Q_min']:.1f}$", transform=ax.transAxes,
             ha="left", va="bottom", fontsize=6.5)  # fmt: skip
 
-    # (b) failing case, same layout as (a)
+    # (b) failing case, same layout and scale as (a)
     ax = axs[1]
     for key, raw in fl["curves"].items():
         n = int(key)
@@ -388,46 +429,35 @@ def figure(s: dict[str, Any], out: Path) -> None:
                     **STY)  # fmt: skip
     ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
     ax.axvline(pc, color="0.35", lw=0.7, ls="--")
-    ax.set_yscale("log")
     ax.set_xlim(0.095, 0.305)
-    ally = np.concatenate([as_curve(r)[1] for r in fl["curves"].values()])
-    ax.set_ylim(ally.min() / 3e4, ally.max() * 30)  # room for legend and inset
+    ax.set_ylim(0, 1.05)
     ax.set_xlabel("$p$")
-    ax.set_ylabel(r"$K\,Y$ ($K\to\infty$)")
-    ax.set_title(r"(b) $K\to\infty$: no crossing", fontsize=8, loc="left")
-    ax.legend(loc="upper left", frameon=False, handlelength=1.6, labelspacing=0.2,
-              ncol=2, columnspacing=0.8)  # fmt: skip
-    fb = fl["collapse_of_log10"]
-    ins = ax.inset_axes([0.56, 0.15, 0.41, 0.22])
-    for key, raw in fl["curves"].items():
-        n = int(key)
-        p, y, e = as_curve(raw)
-        x = (p - fb["p_c"]) * n ** (1 / fb["nu"])
-        ins.errorbar(x, y, e, fmt=MARKERS[n] + "-", color=cols[n], ms=1.5, lw=0.5,
-                     elinewidth=0.5, capsize=0)  # fmt: skip
-    ins.set_yscale("log")
-    ins.set_xlabel(r"$(p-p_c)\,N^{1/\nu}$", fontsize=6, labelpad=1)
-    ins.tick_params(labelsize=5.5, pad=1.5)
-    ins.locator_params(axis="x", nbins=3)
-    q_exp = int(np.floor(np.log10(fb["Q_min"])))
-    q_txt = rf"{fb['Q_min'] / 10**q_exp:.1f}\times10^{{{q_exp}}}"
-    ins.set_title(rf"best collapse, $Q_{{\min}}={q_txt}$", fontsize=5.5, loc="right",
-                  pad=2)  # fmt: skip
+    ax.set_ylabel(r"$Y=R^2/R^2_{\rm pure}$")
+    k_exp = int(round(np.log2(fl["K"])))
+    ax.set_title(rf"(b) $K=2^{{{k_exp}}}$: no crossing", fontsize=8, loc="left")
+    ax.legend(loc="center right", frameon=False, handlelength=1.6, labelspacing=0.2)
 
     # (c) phase diagram
     ax = axs[2]
     kk, pp = np.array(hm["K"]), np.array(hm["p"])
-    z = np.array(hm["y8_minus_y6"])
+    z = np.array(hm["slope_dY_dN"])
     vmax = float(np.nanpercentile(np.abs(z), 97))
     m = ax.pcolormesh(pp, kk, z, cmap="RdBu", shading="nearest", rasterized=True,
                       norm=TwoSlopeNorm(0.0, vmin=-vmax, vmax=vmax))  # fmt: skip
-    ax.contour(pp, kk, z, levels=[0.0], colors="k", linewidths=1.0)
-    pts = [r for r in hm["zero_line"] if r["p_star"] is not None and r["p_star_err"]]
-    ax.errorbar([r["p_star"] for r in pts], [r["K"] for r in pts],
-                xerr=[r["p_star_err"] for r in pts], fmt="o", color="k", mfc="white",
-                ms=2.8, mew=0.6, elinewidth=0.7, capsize=0)  # fmt: skip
+    ax.contour(pp, kk, z, levels=[0.0], colors="k", linewidths=1.1)
+    for key, ls in (("6/8", ":"), ("8/10", "--"), ("10/12", "-.")):
+        ax.contour(pp, kk, np.array(hm["pair_differences"][key]), levels=[0.0],
+                   colors="0.25", linewidths=0.7, linestyles=ls)  # fmt: skip
     ax.errorbar(pc, 1.0, xerr=dpc, fmt="o", color=DARK, mec="white", mew=0.5,
                 ms=4, elinewidth=0.9, capsize=1.5, zorder=5, clip_on=False)  # fmt: skip
+    handles = [
+        Line2D([], [], color="k", lw=1.1, label=r"$\partial Y/\partial N=0$")
+    ] + [
+        Line2D([], [], color="0.25", lw=0.7, ls=ls, label=f"$Y_{{{y}}}=Y_{{{x}}}$")
+        for (x, y), ls in (((6, 8), ":"), ((8, 10), "--"), ((10, 12), "-."))
+    ]
+    ax.legend(handles=handles, loc="upper right", fontsize=5.5, frameon=True,
+              framealpha=0.85, edgecolor="none", handlelength=2.2)  # fmt: skip
     ax.set_yscale("log")
     ax.set_ylim(kk.min() * 0.92, kk.max() * 1.09)
     ax.set_xlim(pp.min(), pp.max())
@@ -447,7 +477,7 @@ def figure(s: dict[str, Any], out: Path) -> None:
     )
     ax.text(0.235, 1.12, "(a)", fontsize=6.5, ha="right", va="bottom")
     cb = fig.colorbar(m, ax=ax, pad=0.02)
-    cb.set_label(r"$Y(N{=}8)-Y(N{=}6)$", fontsize=7)
+    cb.set_label(r"$\partial Y/\partial N$, $N=6$-$12$", fontsize=7)
     cb.ax.tick_params(labelsize=6)
 
     fig.tight_layout(pad=0.3, w_pad=0.9)
@@ -461,6 +491,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pc-runs", type=Path)
     parser.add_argument("--born-runs", type=Path)
+    parser.add_argument("--moments", type=Path)
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--plot-only", action="store_true")
     args = parser.parse_args()
@@ -468,9 +499,9 @@ def main() -> None:
     if args.plot_only:
         summary = json.loads(path.read_text())
     else:
-        if args.pc_runs is None or args.born_runs is None:
-            parser.error("--pc-runs and --born-runs are needed without --plot-only")
-        summary = analyse(args.pc_runs, args.born_runs)
+        if args.pc_runs is None or args.born_runs is None or args.moments is None:
+            parser.error("--pc-runs, --born-runs and --moments are needed")
+        summary = analyse(args.pc_runs, args.born_runs, args.moments)
         args.out.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(summary, indent=1))
     figure(summary, args.out)

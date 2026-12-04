@@ -47,16 +47,26 @@ report: (a) the cleanest case, with `p_c` and `nu` from a crossing and a collaps
   half-layer brickwork (`periodic_mincut`, new; `dim span{E_m} = 2^C` checked against
   every record enumerated on `N = 4, 6` circuits). So
   `Y = (1 + 1/K) (2^C - 1)(2^N + 1) / (K (2^N - 1))`: `Y -> 0` for every `N`, and
-  `K Y -> (2^C - 1)(2^N + 1)/(2^N - 1)` does not depend on `K`. Panel (b) shows `K Y`
-  (log scale), with the same Houdayer-Hartmann fit as (a) applied to `log10(K Y)`.
+  `K Y -> (2^C - 1)(2^N + 1)/(2^N - 1)` does not depend on `K`. Panel (b) shows `Y` on
+  the scale of (a) at `K = 2^21` (`lambda_12 = 2e-3`), the value for which `Y(N = 12)`
+  stays below 1; since each mode term is at most `1 + 1/K`, this is also an upper bound
+  on `Y` at that `K`.
   The spectra of #407 at `K = 128` (`N = 4, 6, 8`, no crossing, `Q_min = 128`) are
   kept in `summary.json` (`k128`).
-- **Phase diagram (c): `Y_8 - Y_6` against `p` and `K`** (the two largest sizes with
-  spectra). To remove the circuit-to-circuit noise of `N = 8` (48 circuits), `Y(p)` of
-  each size at each `K` is a weighted cubic fit in `p` on `0.08-0.30`
-  (`chi^2/dof` 1.4-2.0 for `N = 6`, 1.0-1.1 for `N = 8`). The zero line is the
-  crossing `p*(K)`; its error bars come from 400 parametric bootstrap redraws of the
-  points.
+- **Phase diagram (c): `dY/dN` over `N = 6-12` against `p` and `K`.** At each `(p, K)`,
+  the slope of a linear fit of `Y` against `N` over the four sizes; its zero line is
+  the transition seen by the four sizes together, and the zero lines of each pair
+  (6/8, 8/10, 10/12) are drawn too.
+  - `N = 6, 8`: `Y(p, K) = Y_1(p) [Y(p, K) / Y(p, 1)]`, with `Y_1` the Born-sample
+    curve of (a) and the ratio from `task_r2` on the #407 spectra (the ratio is far
+    less noisy than `Y` itself with 48 circuits at `N = 8`).
+  - `N = 10, 12`: `lambda_N = (2^N + 1)/K >= 8` on the grid (`K <= 128`), where the
+    exact formula expands as `Y = Y_1 [1 - (1 - 1/K) mu_bar / lambda]` with a relative
+    remainder below `mu_bar / lambda^2 <= 2e-3` (`large_lambda_curve`). `mu_bar(p)` of
+    `N = 10` comes from the `Tr J`, `Tr J^2` moments of #416 (12 values of `p`);
+    `N = 12` uses it times `mu_bar_12 / mu_bar_10 = 0.72` measured at `p = 0.17`
+    (the correction is at most 0.5 % at `N = 12`, so this choice does not matter).
+  - Each `Y(p)` is a weighted cubic fit in `p` on `0.08-0.30`, so the map is smooth.
 
 ## Results
 
@@ -67,10 +77,10 @@ at `K = 1` against `p`, `N = 6-12` (light to dark blue, ±1 s.e.); grey band
 `p_c ± δp_c` of the collapse; inset: collapse against `(p - p_c) N^(1/nu)`. (b) The
 same sizes for `K -> infinity`: `K Y`, from the exact rank `2^C - 1` (log scale, ±1
 s.e. over 4000 measurement patterns), with the band of (a); inset: the best collapse,
-which fails. (c) `Y_8 - Y_6` in the plane `(p, K)` (red: the larger size learns less,
-mixed phase, no inference; blue: it learns more, purifying phase, inference); black line: zero, the crossing
-`p*(K)`; open dots: `p*` with bootstrap errors at `K = 1, 2, ..., 64`; dark blue dot:
-`p_c` of (a).
+which fails. (c) `dY/dN` over `N = 6-12` in the plane `(p, K)` (red: larger sizes learn less, mixed
+phase, no inference; blue: they learn more, purifying phase, inference); thick line:
+`dY/dN = 0`; thin lines: crossings of the pairs 6/8 (dotted), 8/10 (dashed), 10/12
+(dash-dot); dark blue dot: `p_c` of (a).
 
 - **`K = 1`: `p_c = 0.1693 ± 0.0018`, `nu = 1.61 ± 0.12`, `Q_min = 1.11`** (errors:
   projected half-widths of `Q <= 1.3 Q_min`). The six pairwise crossings lie between
@@ -84,10 +94,10 @@ mixed phase, no inference; blue: it learns more, purifying phase, inference); bl
   at `p = 0.30` for all four sizes: a Rényi-0 count proportional to `N`, with no
   transition (#321). (With the #407 spectra at
   `K = 128`, `N = 4, 6, 8` do not cross either, `Q_min = 128`.)
-- **Between the two**, `p*(K)` of `N = 6/8` moves from 0.176 ± 0.010 (`K = 1`) to
-  0.141 ± 0.006 (`K = 16`) and 0.109 ± 0.004 (`K = 64`), and leaves the window near
-  `K ≈ 100`. Each factor 2 in `K` halves `lambda` and moves `p*` down, by 0.004 at
-  small `K` and by 0.016 from `K = 8`.
+- **Between the two (c)**: at `K = 1` the three pair crossings are 0.168, 0.170 and
+  0.168. With more shots, the crossing of the small pair moves down first: at
+  `K = 64`, 6/8 crosses at 0.108, 8/10 at 0.142 and 10/12 still at 0.163. The larger
+  the sizes, the larger the `K` they tolerate (`K* ~ 2^N`, #416).
 
 ## Reading
 
@@ -104,8 +114,9 @@ regularised readout.
 - (a) uses the exact reduction of `R^2` at `K = 1` (bias bound above), not a
   simulation of the decoder; the decoder itself was checked against the formula by
   Monte Carlo in #418.
-- (c) stops at `N = 8` (spectra with `S = 1024` records); `lambda_8 >= 2` on the
-  whole grid, above the `S`-limited range (`lambda <~ 1.8`) of #407.
+- (c) uses spectra only for `N = 6, 8` (`lambda_8 >= 2` on the grid, above the
+  `S`-limited range of #407) and the large-`lambda` expansion for `N = 10, 12`; it stops
+  at `K = 128`.
 - (b) is the `K -> infinity` limit; at finite large `K` the largest sizes recover the
   transition (see above), so the failure at fixed `K` is a finite-size effect.
 - The line in (c) is that of the pair 6/8; #416 shows that the boundary in `K` grows
@@ -115,9 +126,10 @@ regularised readout.
 
     uv run python experiments/r2_transition/figure.py \
         --pc-runs /path/to/pc-nu-no-readout/runs \
-        --born-runs /path/to/born-budget-407/runs
+        --born-runs /path/to/born-budget-407/runs \
+        --moments /path/to/transition-map-416/moments
     uv run python experiments/r2_transition/figure.py --plot-only
 
-The two folders are in the project files (`pc-nu-no-readout/runs/`,
-`born-budget-407/runs/`, about 1 GB). `--plot-only` redraws from
+The three folders are in the project files (`pc-nu-no-readout/runs/`,
+`born-budget-407/runs/`, `transition-map-416/moments/`, about 1 GB). `--plot-only` redraws from
 `figures/summary.json`.
