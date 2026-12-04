@@ -356,3 +356,23 @@ def test_projective_record_purifies_measured_site() -> None:
     ev = np.abs(np.linalg.eigvalsh(1j * gamma))
     assert np.allclose(ev, 1.0)
     assert len(rec[0]) == 6
+
+
+def test_joint_projection_equals_sequential() -> None:
+    from QELM.models.circuits.majorana import _measure_layer
+
+    rng = np.random.default_rng(14)
+    # A mixed Gaussian state: a polarised mode evolved through a monitored circuit.
+    gamma, _, _ = run_forward(
+        matchgate_brickwork(8, 0.1, 6, rng), random_polarised_mode(8, rng), rng=rng
+    )
+    pairs = np.array([[0, 1], [6, 7], [10, 11], [12, 13]])
+    layer = Layer(None, None, 0, pairs, np.ones(4))
+    joint, rec, lp = _measure_layer(gamma, layer, np.random.default_rng(16), None)
+    seq = gamma
+    lp_seq = 0.0
+    for (a, b), s in zip(pairs, rec, strict=True):
+        lp_seq += np.log(outcome_probability(seq, a, b, int(s), 1.0))
+        seq = measure_pair(seq, a, b, int(s), 1.0)
+    assert np.allclose(joint, seq, atol=1e-12)
+    assert np.isclose(lp, lp_seq)

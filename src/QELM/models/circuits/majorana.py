@@ -309,7 +309,12 @@ def _measure_layer(
     outcomes: np.ndarray | None,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """Measure the layer's pairs, drawing (``rng``) or replaying ``outcomes``."""
-    out = np.empty(len(layer.pairs), dtype=np.int8)
+    k = len(layer.pairs)
+    if k > 1 and np.all(layer.strengths == 1.0):
+        idx = layer.pairs.reshape(-1)
+        if len(np.unique(idx)) == 2 * k:
+            return _project_layer(gamma, layer.pairs, rng, outcomes)
+    out = np.empty(k, dtype=np.int8)
     logp = 0.0
     for i, ((a, b), m) in enumerate(zip(layer.pairs, layer.strengths, strict=True)):
         if outcomes is None:
@@ -324,6 +329,55 @@ def _measure_layer(
         gamma = measure_pair(gamma, a, b, s, m)
         out[i] = s
     return gamma, out, logp
+
+
+def _project_layer(
+    gamma: np.ndarray,
+    pairs: np.ndarray,
+    rng: np.random.Generator | None,
+    outcomes: np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Projective measurement of disjoint pairs in one Schur-complement step.
+
+    The outcomes are drawn (or replayed) sequentially on the ``2k x 2k`` block
+    of the measured Majoranas ``M``, which the sequential updates of
+    :func:`measure_pair` never leave. With ``Sigma`` the final block (``s`` on
+    each pair), the rest ``R`` is then updated at once,
+    ``Gamma'_RR = Gamma_RR + Gamma_RM (Sigma^-1 - Gamma_MM)^-1 Gamma_MR``,
+    ``Gamma'_RM = 0``, ``Gamma'_MM = Sigma`` (equal to the sequential updates;
+    ``Sigma^-1 = -Sigma``).
+    """
+    k = len(pairs)
+    idx = pairs.reshape(-1)
+    sub = gamma[np.ix_(idx, idx)]
+    local = np.arange(2 * k).reshape(k, 2)
+    out = np.empty(k, dtype=np.int8)
+    logp = 0.0
+    work = sub
+    for i, (a, b) in enumerate(local):
+        if outcomes is None:
+            assert rng is not None
+            s = 1 if rng.random() < outcome_probability(work, a, b, 1, 1.0) else -1
+        else:
+            s = int(outcomes[i])
+        prob = outcome_probability(work, a, b, s, 1.0)
+        if prob <= 0.0:
+            return gamma, out, -np.inf
+        logp += float(np.log(prob))
+        work = measure_pair(work, a, b, s, 1.0)
+        out[i] = s
+    sigma = np.zeros((2 * k, 2 * k))
+    sigma[local[:, 0], local[:, 1]] = out
+    sigma[local[:, 1], local[:, 0]] = -out
+    rest = np.setdiff1d(np.arange(gamma.shape[0]), idx)
+    g_rm = gamma[np.ix_(rest, idx)]
+    new = np.zeros_like(gamma)
+    new[np.ix_(rest, rest)] = gamma[np.ix_(rest, rest)] + g_rm @ np.linalg.solve(
+        -sigma - sub, -g_rm.T
+    )
+    new[np.ix_(idx, idx)] = sigma
+    new = 0.5 * (new - new.T)
+    return new, out, logp
 
 
 def run_forward(
