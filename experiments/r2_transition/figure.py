@@ -40,6 +40,7 @@ import numpy as np  # noqa: E402
 from matplotlib.colors import TwoSlopeNorm  # noqa: E402
 
 from QELM.evaluation.finite_size_scaling import Curve, crossings  # noqa: E402
+from QELM.evaluation.mincut_graph import periodic_mincut  # noqa: E402
 from QELM.evaluation.synthetic_tasks import (  # noqa: E402
     one_shot_bias_bound,
     one_shot_y,
@@ -52,7 +53,8 @@ OUT = HERE / "figures"
 SIZES_A = (4, 6, 8, 10, 12)  # stored; the fit uses FIT_SIZES
 FIT_SIZES = (6, 8, 10, 12)
 FIT_WINDOW = (0.12, 0.22)
-K_FAIL = 128
+K_FAIL = 128  # top of the (p, K) grid, stored in the summary
+MASKS = 4000  # measurement patterns per p for the K = infinity panel
 SIZES_B = (4, 6, 8)
 SHOTS = np.unique(
     np.concatenate([np.logspace(0, np.log10(K_FAIL), 57), 2.0 ** np.arange(8)])
@@ -211,6 +213,29 @@ def zero_crossing(d: np.ndarray) -> float | None:
     return float(HEAT_P[i] - d[i] * (HEAT_P[i + 1] - HEAT_P[i]) / (d[i + 1] - d[i]))
 
 
+def rank_curves(ps: np.ndarray) -> dict[int, Curve]:
+    """``K = infinity``, ``lambda -> 0+``: ``R^2 = (2^C - 1) / (4^N - 1)``.
+
+    Returns ``(4^N - 1) E[R^2] / (2^N - 1) = (E[2^C] - 1) / (2^N - 1)`` (the
+    normalisation of panel (a) without the shot factor ``K sigma^2``), mean
+    and standard error over ``MASKS`` measurement patterns per ``p``.
+    """
+    out: dict[int, Curve] = {}
+    for n in FIT_SIZES:
+        rng = np.random.default_rng([422, n])
+        y, e = [], []
+        for p in ps:
+            cut = np.array(
+                [periodic_mincut(rng.random((4 * n, n)) < p) for _ in range(MASKS)]
+            )
+            v = (2.0**cut - 1) / (2.0**n - 1)
+            y.append(v.mean())
+            e.append(v.std(ddof=1) / np.sqrt(len(v)))
+        out[n] = (np.asarray(ps, dtype=float), np.array(y), np.array(e))
+        print(f"min cut N={n} done", flush=True)
+    return out
+
+
 def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
     mod = pc_nu_module()
     a = one_shot_curves(pc_runs)
@@ -222,6 +247,7 @@ def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
     fail = {n: window(grid_curve(grid, n, K_FAIL), 0.10, 0.24) for n in SIZES_B}
     fbest = mod.fit(fail, False)
     k1 = {n: window(grid_curve(grid, n, 1), 0.10, 0.24) for n in SIZES_B}
+    inf_c = rank_curves(window(a[FIT_SIZES[0]], 0.10, 0.30)[0])
     # Phase diagram: Y_8 - Y_6 from cubic fits, and bootstrapped zero line.
     heat = []
     chi2 = {n: [] for n in (6, 8)}
@@ -269,7 +295,15 @@ def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
             "delta2_report": dict(zip(("p_c", "p_c_err", "nu", "nu_err"), DELTA2)),
             "spectra_K1_check": {str(n): [c.tolist() for c in k1[n]] for n in SIZES_B},
         },
-        "fail": {
+        "infinite": {
+            "K": "infinity (lambda -> 0+)",
+            "source": "exact Haar rank 2^C of the span of the effects, C the "
+            f"periodic min cut, {MASKS} measurement patterns per p",
+            "observable": "(E[2^C] - 1) / (2^N - 1) = (4^N - 1) E[R^2] / (2^N - 1)",
+            "curves": {str(n): [c.tolist() for c in inf_c[n]] for n in FIT_SIZES},
+            "crossings": {f"{x}/{y}": v for (x, y), v in crossings(inf_c).items()},
+        },
+        "k128": {
             "K": K_FAIL,
             "source": "task_r2 on the #407 spectra, Richardson 2 f(S) - f(S/2)",
             "curves": {str(n): [c.tolist() for c in fail[n]] for n in SIZES_B},
@@ -299,7 +333,7 @@ def as_curve(raw: list[list[float]]) -> Curve:
 
 
 def figure(s: dict[str, Any], out: Path) -> None:
-    cl, fl, hm = s["clean"], s["fail"], s["heatmap"]
+    cl, fl, hm = s["clean"], s["infinite"], s["heatmap"]
     pc, nu, dpc, dnu = cl["p_c"], cl["nu"], cl["p_c_err"], cl["nu_err"]
     fig, axs = plt.subplots(
         1, 3, figsize=(7.0, 2.35), gridspec_kw={"width_ratios": [1, 1, 1.18]}
@@ -346,11 +380,13 @@ def figure(s: dict[str, Any], out: Path) -> None:
     ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
     ax.axvline(pc, color="0.35", lw=0.7, ls="--")
     ax.set_xlabel("$p$")
-    ax.set_ylabel(r"$Y=R^2/R^2_{\rm pure}$")
-    ax.set_title(rf"(b) $K={fl['K']}$: no crossing", fontsize=8, loc="left")
-    ax.legend(loc="upper left", frameon=False, handlelength=1.6, labelspacing=0.2)
-    ax.text(0.97, 0.05, rf"$Q_{{\min}}={fl['Q_min']:.0f}$", transform=ax.transAxes,
-            ha="right", va="bottom", fontsize=6.5)  # fmt: skip
+    ax.set_yscale("log")
+    ax.set_xlim(0.095, 0.305)
+    ax.set_ylabel(r"$(4^N-1)\,R^2/(2^N-1)$")
+    ax.set_title(r"(b) $K\to\infty$ (rank $2^C$): no crossing", fontsize=8, loc="left")
+    ax.legend(loc="upper right", frameon=False, handlelength=1.6, labelspacing=0.2,
+              ncol=2, columnspacing=0.8)  # fmt: skip
+    ax.set_ylim(top=ax.get_ylim()[1] * 4)
 
     # (c) phase diagram
     ax = axs[2]
@@ -366,7 +402,6 @@ def figure(s: dict[str, Any], out: Path) -> None:
                 ms=2.8, mew=0.6, elinewidth=0.7, capsize=0)  # fmt: skip
     ax.errorbar(pc, 1.0, xerr=dpc, fmt="o", color=DARK, mec="white", mew=0.5,
                 ms=4, elinewidth=0.9, capsize=1.5, zorder=5, clip_on=False)  # fmt: skip
-    ax.axhline(fl["K"], color="0.2", lw=0.8, ls=":")
     ax.set_yscale("log")
     ax.set_ylim(kk.min() * 0.92, kk.max() * 1.09)
     ax.set_xlim(pp.min(), pp.max())
@@ -376,9 +411,8 @@ def figure(s: dict[str, Any], out: Path) -> None:
     ax.text(0.115, 2.0, "mixed", fontsize=7, color="#67001f")
     ax.text(0.20, 2.0, "pure", fontsize=7, color="#053061")
     ax.text(0.235, 1.12, "(a)", fontsize=6.5, ha="right", va="bottom")
-    ax.text(0.235, fl["K"] * 0.88, "(b)", fontsize=6.5, ha="right", va="top")
     cb = fig.colorbar(m, ax=ax, pad=0.02)
-    cb.set_label(r"$Y_{8}-Y_{6}$", fontsize=7)
+    cb.set_label(r"$Y(N{=}8)-Y(N{=}6)$", fontsize=7)
     cb.ax.tick_params(labelsize=6)
 
     fig.tight_layout(pad=0.3, w_pad=0.9)
@@ -410,8 +444,7 @@ def main() -> None:
         f"K=1: p_c = {cl['p_c']:.4f} +- {cl['p_c_err']:.4f}, "
         f"nu = {cl['nu']:.3f} +- {cl['nu_err']:.3f}, Q_min = {cl['Q_min']:.2f}"
     )
-    print(f"K={summary['fail']['K']}: Q_min = {summary['fail']['Q_min']:.1f}, "
-          f"crossings {summary['fail']['crossings']}")  # fmt: skip
+    print(f"K=inf: crossings {summary['infinite']['crossings']}")
 
 
 if __name__ == "__main__":
