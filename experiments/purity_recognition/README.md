@@ -82,10 +82,14 @@ is the least-squares slope over the sizes, error by bootstrap of the circuits.
 
 **(a), (b) Accuracy.** At fixed `K` the accuracy grows with `p` and falls with
 `N` at every `p`: at `K = 32`, `N = 4` goes from 0.71 (`p = 0.04`) to 0.86
-(`p = 0.4`), `N = 6` from 0.57 to 0.73, `N = 8`: see `figures/summary.json`.
-At `K = 2 * 2^{N/2}` the curves come closer at large `p` (the collision scale
-becomes the right one when the records purify) but do not cross; at small `p`
-the smaller size stays above.
+(`p = 0.4`), `N = 6` from 0.57 to 0.73, `N = 8` stays between 0.53 and 0.62; at
+`K = 128`, `N = 8` goes from 0.60 to 0.91 (`N = 6`: 0.75 to 0.97). At
+`K = 2 * 2^{N/2}` the curves of `N = 4` and 6 come closer at large `p` (the
+collision scale becomes the right one when the records purify) but do not
+cross; the `N = 8` points (8 circuits, 12 inputs per class, error bars of
+about 0.04) overlap both and cannot resolve a crossing either way, and the
+equal-spread prediction from their `Tr J^2` (line) stays below `N = 6` except
+at `p = 0.3`, where 8 circuits give a high `Tr J^2`.
 
 **(c) Which moment.** `Tr J / (2^N - 1)` (lines) crosses near `p_c` (the result
 of #407/#416). `Tr J^2 / (2^N - 1)` (points), the moment that sets this task,
@@ -93,7 +97,9 @@ decreases with `N` at every `p`: the purified records are pure, but their
 Fisher frame is spread over more than `2^N` directions (`mu_max < 1`), and the
 spread grows with `N`.
 
-**(d) Shot budget.** `K_75` is between 20 and 400 for `N <= 10` on both sides of
+**(d) Shot budget.** `K_75` (Monte Carlo) is 18-50 at `N = 4`, 35-130 at `N = 6`, 75-120
+at `N = 8` where it is reached within 128 shots (`p >= 0.16`), and the formula gives
+60-360 at `N = 10`: between about 20 and 400 for `N <= 10` on both sides of
 `p_c`. The difference between the two phases is a factor 2 to 3 at fixed `N`,
 not an exponential gap: a realistic budget `K in [10, 1000]` solves the task in
 the volume-law phase too. Note that this contradicts the picture "finite `K`
