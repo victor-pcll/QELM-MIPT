@@ -37,16 +37,18 @@ report: (a) the cleanest case, with `p_c` and `nu` from a crossing and a collaps
   `N = 4` is left out of the fit: with it `Q_min` rises from 1.1 to 4.1 (finite-size
   corrections), and the window `0.12-0.22` gives the lowest `Q_min` (1.38 on
   `0.10-0.24`, 2.0 on `0.10-0.30`, same `p_c` and `nu` within errors).
-- **Failing case (b): `K -> infinity`, same `N = 6-12`.** With the i.i.d. prior no
-  fixed finite `K` fails at every size: `lambda_N = (2^N + 1)/K` grows like `2^N`, so at
-  `K = 128` the sizes 10 and 12 (`lambda = 8` and 32, about 100 and 600 `mu_bar`) are
-  back on the `Delta` side and cross again; making `N = 12` fail needs `K >~ 8000`,
-  which cannot be computed at `N = 10, 12`. The limit `K -> infinity`
-  (`lambda -> 0+`) can be computed exactly for any `N`: the flat-task `R^2` is
-  `rank J / D = (2^C - 1)/(4^N - 1)`, with `C` the min cut of the periodic
+- **Failing case (b): `K -> infinity`, same `N = 6-12`, same layout as (a).** With the
+  i.i.d. prior no moderate `K` fails at every size: `lambda_N = (2^N + 1)/K` grows like
+  `2^N`, so at `K = 128` the sizes 10 and 12 (`lambda = 8` and 32, about 100 and 600
+  `mu_bar`) are back on the `Delta` side and cross again; making `N = 12` fail needs
+  `lambda_12` far below the spectrum of `J`. In that limit the exact formula gives
+  `R^2 = (1 + 1/K) rank J / D` at the matched `lambda` (each non-zero mode contributes
+  `1 + 1/K`), with `rank J = 2^C - 1` exactly for Haar, `C` the min cut of the periodic
   half-layer brickwork (`periodic_mincut`, new; `dim span{E_m} = 2^C` checked against
-  every record enumerated on `N = 4, 6` circuits). Plotted with the normalisation of
-  (a) without the shot factor, `(4^N - 1) E[R^2]/(2^N - 1) = (E[2^C] - 1)/(2^N - 1)`.
+  every record enumerated on `N = 4, 6` circuits). So
+  `Y = (1 + 1/K) (2^C - 1)(2^N + 1) / (K (2^N - 1))`: `Y -> 0` for every `N`, and
+  `K Y -> (2^C - 1)(2^N + 1)/(2^N - 1)` does not depend on `K`. Panel (b) shows `K Y`
+  (log scale), with the same Houdayer-Hartmann fit as (a) applied to `log10(K Y)`.
   The spectra of #407 at `K = 128` (`N = 4, 6, 8`, no crossing, `Q_min = 128`) are
   kept in `summary.json` (`k128`).
 - **Phase diagram (c): `Y_8 - Y_6` against `p` and `K`** (the two largest sizes with
@@ -63,10 +65,10 @@ report: (a) the cleanest case, with `p_c` and `nu` from a crossing and a collaps
 **Figure** (`figure.py`, PDF in `figures/fig_r2_transition.pdf`). (a) `Y = R^2/R^2_pure`
 at `K = 1` against `p`, `N = 6-12` (light to dark blue, ±1 s.e.); grey band
 `p_c ± δp_c` of the collapse; inset: collapse against `(p - p_c) N^(1/nu)`. (b) The
-same sizes with infinitely many shots: `(4^N - 1) R^2 / (2^N - 1)` at `lambda -> 0+`,
-from the exact rank `2^C` (log scale, ±1 s.e. over 4000 measurement patterns), with
-the band of (a). (c) `Y_8 - Y_6` in the plane `(p, K)` (red: the larger size learns less,
-mixed phase; blue: it learns more, purifying phase); black line: zero, the crossing
+same sizes for `K -> infinity`: `K Y`, from the exact rank `2^C - 1` (log scale, ±1
+s.e. over 4000 measurement patterns), with the band of (a); inset: the best collapse,
+which fails. (c) `Y_8 - Y_6` in the plane `(p, K)` (red: the larger size learns less,
+mixed phase, no inference; blue: it learns more, purifying phase, inference); black line: zero, the crossing
 `p*(K)`; open dots: `p*` with bootstrap errors at `K = 1, 2, ..., 64`; dark blue dot:
 `p_c` of (a).
 
@@ -75,8 +77,9 @@ mixed phase; blue: it learns more, purifying phase); black line: zero, the cross
   0.167 and 0.172. This is the `Delta_2` result of the report (same circuit,
   `N = 8-12`: `p_c = 0.1705 ± 0.0030`, `nu = 1.59 ± 0.14`) within 0.4 sigma, and
   close to Zabalo et al. 2020 (`p_c = 0.162 ± 0.003`, `nu = 1.3 ± 0.1`, Rényi-2 `I_3`).
-- **`K -> infinity`: no pair of `N = 6-12` crosses on `0.10 <= p <= 0.30`.** The
-  curves are ordered by `N` at every `p`, by a factor 2.1-3.2 per step of 2 in `N`: the
+- **`K -> infinity`: no pair of `N = 6-12` crosses on `0.10 <= p <= 0.30`**, and the
+  best collapse has `Q_min = 5.6e4` (at the edge of the grid, `p_c = 0.30`). The
+  curves are ordered by `N` at every `p`, by a factor 8-13 per step of 2 in `N`: the
   rank is `2^C` with `log2 E[2^C] / N` between 1.69 and 1.74 at `p = 0.10` and 1.55
   at `p = 0.30` for all four sizes: a Rényi-0 count proportional to `N`, with no
   transition (#321). (With the #407 spectra at

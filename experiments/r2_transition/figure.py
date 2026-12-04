@@ -214,11 +214,14 @@ def zero_crossing(d: np.ndarray) -> float | None:
 
 
 def rank_curves(ps: np.ndarray) -> dict[int, Curve]:
-    """``K = infinity``, ``lambda -> 0+``: ``R^2 = (2^C - 1) / (4^N - 1)``.
+    """``K Y`` for ``K -> infinity`` from the exact Haar rank ``2^C - 1``.
 
-    Returns ``(4^N - 1) E[R^2] / (2^N - 1) = (E[2^C] - 1) / (2^N - 1)`` (the
-    normalisation of panel (a) without the shot factor ``K sigma^2``), mean
-    and standard error over ``MASKS`` measurement patterns per ``p``.
+    Once ``lambda = (2^N + 1) / K`` is far below every non-zero eigenvalue of
+    ``J``, the formula of :func:`task_r2` at the matched ``lambda`` gives
+    ``R^2 = (1 + 1/K) rank J / D``, so
+    ``Y = R^2 / R^2_pure = (1 + 1/K) (2^C - 1) (2^N + 1) / (K (2^N - 1))`` and
+    ``K Y -> (2^C - 1) (2^N + 1) / (2^N - 1)``, independent of ``K``. Mean and
+    standard error over ``MASKS`` measurement patterns per ``p``.
     """
     out: dict[int, Curve] = {}
     for n in FIT_SIZES:
@@ -228,7 +231,7 @@ def rank_curves(ps: np.ndarray) -> dict[int, Curve]:
             cut = np.array(
                 [periodic_mincut(rng.random((4 * n, n)) < p) for _ in range(MASKS)]
             )
-            v = (2.0**cut - 1) / (2.0**n - 1)
+            v = (2.0**cut - 1) * (2.0**n + 1) / (2.0**n - 1)
             y.append(v.mean())
             e.append(v.std(ddof=1) / np.sqrt(len(v)))
         out[n] = (np.asarray(ps, dtype=float), np.array(y), np.array(e))
@@ -248,6 +251,11 @@ def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
     fbest = mod.fit(fail, False)
     k1 = {n: window(grid_curve(grid, n, 1), 0.10, 0.24) for n in SIZES_B}
     inf_c = rank_curves(window(a[FIT_SIZES[0]], 0.10, 0.30)[0])
+    # Best collapse of log10(K Y), the same Houdayer-Hartmann fit as (a).
+    log_c = {
+        n: (c[0], np.log10(c[1]), c[2] / (c[1] * np.log(10))) for n, c in inf_c.items()
+    }
+    ibest = mod.fit(log_c, False)
     # Phase diagram: Y_8 - Y_6 from cubic fits, and bootstrapped zero line.
     heat = []
     chi2 = {n: [] for n in (6, 8)}
@@ -299,9 +307,11 @@ def analyse(pc_runs: Path, born_runs: Path) -> dict[str, Any]:
             "K": "infinity (lambda -> 0+)",
             "source": "exact Haar rank 2^C of the span of the effects, C the "
             f"periodic min cut, {MASKS} measurement patterns per p",
-            "observable": "(E[2^C] - 1) / (2^N - 1) = (4^N - 1) E[R^2] / (2^N - 1)",
+            "observable": "K Y = (2^C - 1) (2^N + 1) / (2^N - 1), the K -> infinity "
+            "limit of K R^2 / R^2_pure (lambda far below the spectrum of J)",
             "curves": {str(n): [c.tolist() for c in inf_c[n]] for n in FIT_SIZES},
             "crossings": {f"{x}/{y}": v for (x, y), v in crossings(inf_c).items()},
+            "collapse_of_log10": {"p_c": ibest[0], "nu": ibest[1], "Q_min": ibest[2]},
         },
         "k128": {
             "K": K_FAIL,
@@ -369,24 +379,40 @@ def figure(s: dict[str, Any], out: Path) -> None:
             + "\n" + rf"$Q_{{\min}}={cl['Q_min']:.1f}$", transform=ax.transAxes,
             ha="left", va="bottom", fontsize=6.5)  # fmt: skip
 
-    # (b) failing case
+    # (b) failing case, same layout as (a)
     ax = axs[1]
-    cols_b = blues(tuple(int(n) for n in fl["curves"]))
     for key, raw in fl["curves"].items():
         n = int(key)
         p, y, e = as_curve(raw)
-        ax.errorbar(p, y, e, fmt=MARKERS[n] + "-", color=cols_b[n], label=f"$N={n}$",
+        ax.errorbar(p, y, e, fmt=MARKERS[n] + "-", color=cols[n], label=f"$N={n}$",
                     **STY)  # fmt: skip
     ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
     ax.axvline(pc, color="0.35", lw=0.7, ls="--")
-    ax.set_xlabel("$p$")
     ax.set_yscale("log")
     ax.set_xlim(0.095, 0.305)
-    ax.set_ylabel(r"$(4^N-1)\,R^2/(2^N-1)$")
-    ax.set_title(r"(b) $K\to\infty$ (rank $2^C$): no crossing", fontsize=8, loc="left")
-    ax.legend(loc="upper right", frameon=False, handlelength=1.6, labelspacing=0.2,
+    ally = np.concatenate([as_curve(r)[1] for r in fl["curves"].values()])
+    ax.set_ylim(ally.min() / 3e4, ally.max() * 30)  # room for legend and inset
+    ax.set_xlabel("$p$")
+    ax.set_ylabel(r"$K\,Y$ ($K\to\infty$)")
+    ax.set_title(r"(b) $K\to\infty$: no crossing", fontsize=8, loc="left")
+    ax.legend(loc="upper left", frameon=False, handlelength=1.6, labelspacing=0.2,
               ncol=2, columnspacing=0.8)  # fmt: skip
-    ax.set_ylim(top=ax.get_ylim()[1] * 4)
+    fb = fl["collapse_of_log10"]
+    ins = ax.inset_axes([0.56, 0.15, 0.41, 0.22])
+    for key, raw in fl["curves"].items():
+        n = int(key)
+        p, y, e = as_curve(raw)
+        x = (p - fb["p_c"]) * n ** (1 / fb["nu"])
+        ins.errorbar(x, y, e, fmt=MARKERS[n] + "-", color=cols[n], ms=1.5, lw=0.5,
+                     elinewidth=0.5, capsize=0)  # fmt: skip
+    ins.set_yscale("log")
+    ins.set_xlabel(r"$(p-p_c)\,N^{1/\nu}$", fontsize=6, labelpad=1)
+    ins.tick_params(labelsize=5.5, pad=1.5)
+    ins.locator_params(axis="x", nbins=3)
+    q_exp = int(np.floor(np.log10(fb["Q_min"])))
+    q_txt = rf"{fb['Q_min'] / 10**q_exp:.1f}\times10^{{{q_exp}}}"
+    ins.set_title(rf"best collapse, $Q_{{\min}}={q_txt}$", fontsize=5.5, loc="right",
+                  pad=2)  # fmt: skip
 
     # (c) phase diagram
     ax = axs[2]
@@ -408,8 +434,17 @@ def figure(s: dict[str, Any], out: Path) -> None:
     ax.set_xlabel("$p$")
     ax.set_ylabel("shots per input $K$")
     ax.set_title("(c) phase diagram", fontsize=8, loc="left")
-    ax.text(0.115, 2.0, "mixed", fontsize=7, color="#67001f")
-    ax.text(0.20, 2.0, "pure", fontsize=7, color="#053061")
+    ax.text(
+        0.104,
+        2.0,
+        "mixed\nno inference",
+        fontsize=6.5,
+        color="#67001f",
+        linespacing=1.0,
+    )
+    ax.text(
+        0.19, 2.0, "pure\ninference", fontsize=6.5, color="#053061", linespacing=1.0
+    )
     ax.text(0.235, 1.12, "(a)", fontsize=6.5, ha="right", va="bottom")
     cb = fig.colorbar(m, ax=ax, pad=0.02)
     cb.set_label(r"$Y(N{=}8)-Y(N{=}6)$", fontsize=7)
