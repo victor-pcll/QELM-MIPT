@@ -498,6 +498,45 @@ def figure(s: dict[str, Any], out: Path) -> None:
     plt.close(fig)
 
 
+def phase_diagram(s: dict[str, Any], out: Path) -> None:
+    """Single-column figure: the phase diagram of panel (c) alone, simplified."""
+    cl, hm = s["clean"], s["heatmap"]
+    kk, pp = np.array(hm["K"]), np.array(hm["p"])
+    z = np.array(hm["slope_dY_dN"])
+    vmax = float(np.nanpercentile(np.abs(z), 97))
+    fig, ax = plt.subplots(figsize=(3.4, 2.6))
+    m = ax.pcolormesh(pp, kk, z, cmap="RdBu", shading="nearest", rasterized=True,
+                      norm=TwoSlopeNorm(0.0, vmin=-vmax, vmax=vmax))  # fmt: skip
+    ax.contour(pp, kk, z, levels=[0.0], colors="k", linewidths=1.2)
+    ax.errorbar(cl["p_c"], 1.0, xerr=cl["p_c_err"], fmt="o", color=DARK, mec="white",
+                mew=0.5, ms=4, elinewidth=0.9, capsize=1.5, zorder=5,
+                clip_on=False)  # fmt: skip
+    ax.set_yscale("log")
+    ax.set_ylim(kk.min() * 0.92, kk.max() * 1.09)
+    ax.set_xlim(pp.min(), pp.max())
+    ax.set_xlabel("$p$")
+    ax.set_ylabel("shots per input $K$")
+    box = {"boxstyle": "round,pad=0.25", "fc": "white", "ec": "none", "alpha": 0.85}
+    ax.text(0.113, 1.6, "Mixed phase\n" + r"($\Delta_2>0$)", fontsize=7,
+            color="#67001f", ha="center", linespacing=1.1, bbox=box)  # fmt: skip
+    ax.text(0.205, 1.6, "Purified phase\n" + r"($\Delta_2\to0$)", fontsize=7,
+            color="#053061", ha="center", linespacing=1.1, bbox=box)  # fmt: skip
+    ax.annotate("", xy=(1.035, 0.97), xytext=(1.035, 0.03), xycoords="axes fraction",
+                arrowprops={"arrowstyle": "->", "lw": 0.8, "color": "0.2"},
+                annotation_clip=False)  # fmt: skip
+    renyi = r"R$\acute{\rm e}$nyi"
+    ax.text(1.06, 0.5, rf"{renyi}-2 (trace) $\rightarrow$ {renyi}-0 (rank)",
+            transform=ax.transAxes, rotation=90, ha="left", va="center",
+            fontsize=6.5, color="0.2")  # fmt: skip
+    cb = fig.colorbar(m, ax=ax, pad=0.12)
+    cb.set_label(r"$\partial Y/\partial N$ ($N=6$-$12$)", fontsize=7)
+    cb.ax.tick_params(labelsize=6)
+    fig.tight_layout(pad=0.3)
+    fig.savefig(out / "fig_r2_phase_diagram.pdf", dpi=300)
+    fig.savefig(out / "fig_r2_phase_diagram.png", dpi=250)
+    plt.close(fig)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pc-runs", type=Path)
@@ -516,6 +555,7 @@ def main() -> None:
         args.out.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(summary, indent=1))
     figure(summary, args.out)
+    phase_diagram(summary, args.out)
     cl = summary["clean"]
     print(
         f"K=1: p_c = {cl['p_c']:.4f} +- {cl['p_c_err']:.4f}, "
