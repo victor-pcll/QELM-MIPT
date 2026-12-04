@@ -123,6 +123,47 @@ def pure_r2(n: int, shots: float | np.ndarray, sigma2: float) -> np.ndarray:
     return np.asarray(np.asarray(shots, float) * sigma2 * (2.0**n - 1) / (4.0**n - 1))
 
 
+def one_shot_y(weights: np.ndarray, n: int) -> tuple[float, float]:
+    """Normalised one-shot learnability from Born samples of ``W`` (issue #422).
+
+    With one shot per input and the matched i.i.d. ridge,
+    ``lambda = 2^N + 1``, the normalised learnability is
+
+        Y = lambda D R^2 / (2^N - 1)
+          = [Tr J - sum_k mu_k^3 / (mu_k + lambda)^2] / (2^N - 1),
+
+    and ``Tr J = E_0[W]`` with ``W(m) = 2^N Tr[e_m^2] - 1 = 2^(N - Delta_2(m)) - 1``
+    for records drawn with the Born rule of the maximally mixed input.
+    The second term is at most ``Tr J^2 / lambda^2`` (``0 <= J <= 1``,
+    :func:`one_shot_bias_bound`), so ``Y`` is the sample mean of
+    ``W / (2^N - 1)`` up to that bias.
+
+    Args:
+        weights: Samples of ``W(m)``, one per (circuit, record).
+        n: Number of qubits.
+
+    Returns:
+        ``(mean, standard error)`` of ``W / (2^N - 1)``.
+
+    Raises:
+        ValueError: With fewer than two samples.
+    """
+    w = np.asarray(weights, dtype=float).reshape(-1) / (2.0**n - 1)
+    if w.size < 2:
+        raise ValueError("need at least two samples of W.")
+    return float(w.mean()), float(w.std(ddof=1) / np.sqrt(w.size))
+
+
+def one_shot_bias_bound(mu_bar: float, n: int) -> float:
+    """Upper bound on the relative bias of :func:`one_shot_y`.
+
+    ``0 <= E[W] / (2^N - 1) - Y <= Tr J^2 / (lambda^2 (2^N - 1))``, i.e. a
+    relative bias at most ``mu_bar / lambda^2`` with
+    ``mu_bar = Tr J^2 / Tr J`` and ``lambda = 2^N + 1``.
+    """
+    return float(mu_bar / (2.0**n + 1) ** 2)
+
+
 def target_spread(
     mu: np.ndarray, lam: float, shots: float, sigma2: float, dim: int
 ) -> float:
