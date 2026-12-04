@@ -77,8 +77,11 @@ at `K = 1` against `p`, `N = 6-12` (light to dark blue, ±1 s.e.); grey band
 `p_c ± δp_c` of the collapse; inset: collapse against `(p - p_c) N^(1/nu)`. (b) The
 same sizes for `K -> infinity`: `K Y`, from the exact rank `2^C - 1` (log scale, ±1
 s.e. over 4000 measurement patterns), with the band of (a); inset: the best collapse,
-which fails. (c) `dY/dN` over `N = 6-12` in the plane `(p, K)` (red: larger sizes learn less, mixed
-phase, no inference; blue: they learn more, purifying phase, inference); thick line:
+which fails. (c) `dY/dN` over `N = 6-12` in the plane `(p, K)` (red: larger sizes learn less; blue:
+they learn more). At small `K` (`Delta_2` regime, `lambda >> mu_bar`) red and blue are
+the mixed (`Delta_2 > 0`) and pure (`Delta_2 -> 0`) phases; at large `K` the small
+sizes reach the rank / min-cut regime (`R^2 ∝ 2^C`), where `R^2` measures the rank,
+not the purity, and larger sizes learn more at every `p`; thick line:
 `dY/dN = 0`; thin lines: crossings of the pairs 6/8 (dotted), 8/10 (dashed), 10/12
 (dash-dot); dark blue dot: `p_c` of (a).
 

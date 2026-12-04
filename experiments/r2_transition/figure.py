@@ -456,7 +456,7 @@ def figure(s: dict[str, Any], out: Path) -> None:
         Line2D([], [], color="0.25", lw=0.7, ls=ls, label=f"$Y_{{{y}}}=Y_{{{x}}}$")
         for (x, y), ls in (((6, 8), ":"), ((8, 10), "--"), ((10, 12), "-."))
     ]
-    ax.legend(handles=handles, loc="upper right", fontsize=5.5, frameon=True,
+    ax.legend(handles=handles, loc="center right", fontsize=5.5, frameon=True,
               framealpha=0.85, edgecolor="none", handlelength=2.2)  # fmt: skip
     ax.set_yscale("log")
     ax.set_ylim(kk.min() * 0.92, kk.max() * 1.09)
@@ -467,15 +467,26 @@ def figure(s: dict[str, Any], out: Path) -> None:
     ax.text(
         0.104,
         2.0,
-        "mixed\nno inference",
+        "mixed\n" + r"$\Delta_2>0$",
         fontsize=6.5,
         color="#67001f",
         linespacing=1.0,
     )
     ax.text(
-        0.19, 2.0, "pure\ninference", fontsize=6.5, color="#053061", linespacing=1.0
+        0.19,
+        2.0,
+        "pure\n" + r"$\Delta_2\to0$",
+        fontsize=6.5,
+        color="#053061",
+        linespacing=1.0,
     )
     ax.text(0.235, 1.12, "(a)", fontsize=6.5, ha="right", va="bottom")
+    box = {"boxstyle": "round,pad=0.2", "fc": "white", "ec": "none", "alpha": 0.8}
+    ax.text(0.236, 95, "small $N$ reach the\nrank / min-cut regime\n"
+            + r"($\lambda_N\lesssim\bar\mu$, $R^2\propto2^C$)", fontsize=5.8,
+            ha="right", va="top", linespacing=1.0, bbox=box)  # fmt: skip
+    ax.text(0.102, 1.25, r"$\Delta_2$ regime, $\lambda\gg\bar\mu$", fontsize=5.8,
+            va="bottom", bbox=box)  # fmt: skip
     cb = fig.colorbar(m, ax=ax, pad=0.02)
     cb.set_label(r"$\partial Y/\partial N$, $N=6$-$12$", fontsize=7)
     cb.ax.tick_params(labelsize=6)
