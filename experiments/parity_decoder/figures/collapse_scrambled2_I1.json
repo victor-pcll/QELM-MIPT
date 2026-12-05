@@ -1,0 +1,20 @@
+{
+  "quantity": "I1",
+  "variant": "scrambled2",
+  "sizes": [
+    4,
+    6,
+    8
+  ],
+  "p_range": [
+    0.05,
+    0.4
+  ],
+  "p_c": 0.12618827783256298,
+  "p_c_err": 0.01959709552706726,
+  "nu": 0.8921751295392515,
+  "nu_err": 0.35843502590785026,
+  "Q_min": 4.761550060856963,
+  "region_touches_edge": false,
+  "region_islands": 1
+}
