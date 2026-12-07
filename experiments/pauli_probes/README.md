@@ -61,10 +61,28 @@ hypothesis that the exact `R^2` formula and the transition carry over with only
 
 **Validation (Monte Carlo against the formula).** With real probe states and exact
 Born shots, the Monte Carlo agrees with the formula evaluated on the same circuits
-(`J = J_S`): normalised differences of mean 0.02 and rms 0.82 over 50 points
-(`N = 4`, all `p` and `K`). `test_monte_carlo_agrees_with_exact_r2` checks the same
-at `K = 1` and 16 with the exact `J` of a small circuit (all records enumerated).
-(`N = 6` and 8: runs in progress, this section will be updated.)
+(`J = J_S`): normalised differences of mean 0.02, 0.04, -0.02 and rms 0.82, 0.99, 1.29
+for `N = 4, 6, 8` (50, 50, 40 points: all `p` and `K`; `N = 8` has only 6 circuits per
+`p`, so its circuit errors are themselves uncertain). `test_monte_carlo_agrees_with_exact_r2`
+checks the same at `K = 1` and 16 with the exact `J` of a small circuit (all records
+enumerated). The formula with `sigma^2 = 1/(4^N - 1)` is the learnability of this
+decoder on these inputs.
+
+**The Monte Carlo alone does not resolve the transition.** Its crossings and collapse
+(light blue in Figure 2) have `δp_c` from 0.03 to 0.16: with 6-128 circuits and 16-64
+probes per circuit the points carry 10-40 % errors. The noise per probe is the reason:
+the standard deviation over probes of `s` divided by `R^2` (median over circuits) is
+
+| `K` | 1 | 4 | 16 | 64 | 256 |
+|---|---|---|---|---|---|
+| `N = 4` | 9.1 | 4.8 | 2.6 | 1.6 | 1.0 |
+| `N = 6` | 17.7 | 9.3 | 4.7 | 2.7 | 1.7 |
+| `N = 8` | 36.2 | 17.5 | 8.7 | 4.9 | |
+
+It doubles from one size to the next (`~ 2^{N/2}`) and falls like `K^{-1/2}`: a
+relative error `ε` on `R^2` at `K = 1` needs about `(2^{N/2+1.2} / ε)^2` test probes,
+i.e. `5 10^5` probes for 5 % at `N = 8`. For comparison, at `N = 4` and `K = 1` the
+ratio is 3.8 for Haar inputs, and 3.9 for probes at the same `lambda = 17` (`K = 16`).
 
 **The hypothesis holds.** At `K = 1` the formula with the probes gives, on
 `N = 4, 6, 8, 10`, `p_c = 0.160 ± 0.006`, `nu = 1.70 ± 0.30`, `Q_min = 0.99`: the same
@@ -115,7 +133,8 @@ at `p = 0.16` and `K = 1`, `R^2 = 1.7 10^-4, 2.7 10^-6, 4.3 10^-8, 6.9 10^-10` f
 every neighbouring pair crosses), grey band `p_c` of `Delta`, dashed `lambda = infinity`
 (#407); (b) `nu`; (c) `Q_min`; (d) raw `R^2` at `p = 0.16`, Haar inputs (solid) and
 probes (dashed). Dark blue: probes, formula, `N = 4-10` (`N = 4-8` where the
-expansion for `N = 10` does not hold); light blue: probes, Monte Carlo `N = 4-8`;
+expansion for `N = 10` does not hold); light blue: probes, Monte Carlo `N = 4-8`
+(not resolved, see above);
 orange: Haar inputs, formula, `N = 4-8`.
 
 ![curves](figures/probe_learnability.png)
@@ -135,8 +154,6 @@ Haar inputs (solid) and probes (dashed). Grey band: `p_c` of `Delta`.
   not a classification task on classical data.
 - The cost moves from state preparation to sampling: `2^N - 1` times more shots per
   input for the same `lambda`, and a raw `R^2` that falls like `K / 4^N` per input.
-  The statistical error of `R^2` per test input relative to `R^2` is set by `lambda`
-  (Monte Carlo, `N = 4`, median over circuits of the standard deviation over
-probes of `s` divided by `R^2`: 9.1, 4.8, 2.6, 1.6, 1.0 at `K = 1, 4, 16, 64, 256`;
-at `N = 4` and `K = 1` the same ratio is 3.8 for Haar inputs, at the matching
-`lambda = 17` it is 3.9 for probes with `K = 16`).
+  The statistical error per test probe relative to `R^2` grows like `2^{N/2}` at fixed
+  `K` (table above), so the number of test probes needed for a given precision grows
+  like `2^N`; it is the same as with Haar inputs at the same `lambda`.

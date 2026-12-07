@@ -364,7 +364,7 @@ def figure_fss(rows: dict[str, Any], raw: dict[str, Any], out: Path) -> None:
     styles = {
         "probe": (DARK, "o", "probes, formula N = 4-10"),
         "probe_mc": ("#6baed6", "s", "probes, Monte Carlo N = 4-8"),
-        "haar": (ORANGE, "D", "Haar inputs, formula N = 4-10"),
+        "haar": (ORANGE, "D", "Haar inputs, formula N = 4-8"),
     }
     for src, (col, mk, lab) in styles.items():
         r = rows[src]
