@@ -26,7 +26,7 @@ the same place.
 | Scripts | `run.py` (one pool of records per circuit, all scores), `analyse.py` (curves, crossings, `summary.json`, figures), `collapse.py` (crossing / collapse / `(p_c, nu)` map) |
 | Library | `QELM.evaluation.parity_decoder` (tests: `tests/test_parity_decoder.py`) |
 | Physical model | periodic Haar brickwork of `born_spectrum` (#407), gates and measured sites drawn once per circuit; `scrambled2`: `2N` half-layers without measurement, then `T = 4N` half-layers with a `Z` measurement of each site with probability `p`; `plain`: the `T = 4N` monitored half-layers only; no final readout |
-| Sizes | `N = 4, 6` (64 circuits per `p`), `8` (24); `plain`: `N = 6` (64) |
+| Sizes | `N = 4, 6` (64 circuits per `p`), `8` (24), `10` (5 circuits, 6 values of `p` from 0.10 to 0.30, pool `R = 512`); `plain`: `N = 6` (64) |
 | Control parameter | `p` = 0.05, 0.10, 0.13, 0.15, 0.17, 0.19, 0.21, 0.25, 0.30, 0.40 |
 | Input | basis state `\|x>`, `x` uniform over the `2^N` bit strings |
 | Task | parity `y = (-1)^{\|x\|}` (the eigenvalue of `Z^{⊗N}`), from `K` records of the same input |
@@ -45,7 +45,7 @@ the same place.
    `c_parity(m)` is the posterior mean of the parity after one record.
 2. **Pool and resampling.** Per circuit, a pool of `R` records is drawn with the
    Born rule of the maximally mixed input (`R = 2048` for `N = 4, 6`, 1024 for
-   `N = 8`). Since `Pr(m | x) / Pr(m) = 2^N q_m(x)`, the `K` records of a test
+   `N = 8`, 512 for `N = 10`). Since `Pr(m | x) / Pr(m) = 2^N q_m(x)`, the `K` records of a test
    input `x` are drawn from the pool with weights `q_m(x)`, without
    replacement (Gumbel top-`K`); `K` is kept below `R/8`.
 3. **Bayes decoder.** `Pr(x | m_1..m_K) ∝ prod_k q_{m_k}(x)`; `y_hat` is the
@@ -85,15 +85,19 @@ error over circuits.
   `p = 0.30`), crossing at `p = 0.174 ± 0.016`; `N = 6, 8` cross at
   `0.161 ± 0.007` (`-6 sigma` at 0.05, `+4.6 sigma` at 0.40). At `p = 0.05` the
   accuracy falls from 0.64 (`N = 4`) to 0.59 and 0.54; at `p = 0.40` it rises
-  from 0.874 to 0.892 and 0.901. This is a **learnability transition for
+  from 0.874 to 0.892 and 0.901. `N = 10` (5 circuits) changes sign against
+  `N = 8` between `p = 0.10` (`-2.5 sigma`) and `p = 0.30` (`+2.9 sigma`); its
+  error bars (±0.02-0.04 below `p_c`) are too large to place the crossing
+  (linear estimate `0.25 ± 0.06`). This is a **learnability transition for
   identifying the input**: `2N` records carry about `2N I_1` bits, enough for
   the `N` bits of `x` when `I_1` stays near 0.6 (pure phase), not when `I_1`
   decays with `N` (mixed phase).
 - **`I_1` crosses** (panel c) at `0.142 ± 0.027` (`N = 4, 6`) and
-  `0.151 ± 0.036` (`N = 6, 8`), from 0.144, 0.110, 0.075 at `p = 0.05` to
+  `0.151 ± 0.036` (`N = 6, 8`), `0.176 ± 0.043` (`N = 8, 10`), from 0.144, 0.110, 0.075 at `p = 0.05` to
   0.563, 0.595, 0.608 at `p = 0.40` (Porter-Thomas limit 0.61). `I_1` is the
   Rényi-1 (Shannon) counterpart of the Rényi-2 learnability `Y`.
-- **`Y` crosses** (panels a, b): `Y_Z` at `0.180 ± 0.020` and `0.155 ± 0.038`,
+- **`Y` crosses** (panels a, b): `Y_Z` at `0.180 ± 0.020`, `0.155 ± 0.038` and
+  `0.189 ± 0.045` (`N = 8, 10`),
   the parity alone at `0.180 ± 0.019` and `0.156 ± 0.039`. With scrambling all
   weights have the same `Y_w` (Figure 3), so the parity is a typical direction
   and its `Y` follows the direction average of #407. The differences between
@@ -110,14 +114,15 @@ error over circuits.
 
 **Figure 2** (`collapse.py`). Bayes accuracy at `K = 2N`, scrambled circuit:
 (a) crossing, (b) collapse at the Houdayer-Hartmann optimum, (c) quality
-map. Optimum `p_c = 0.152 ± 0.015`, `nu = 0.79 ± 0.20`, `Q_min = 3.9`
+map, `N = 4` to 10. Optimum `p_c = 0.152 ± 0.014`, `nu = 0.75 ± 0.19`, `Q_min = 3.5`
 (error bars: half-widths of the `Q = 1.3 Q_min` region). `p_c` agrees with
 the Haar value; the collapse is mediocre (`Q_min ≈ 4`) and `nu` is below the
 literature (1.2-1.3): the accuracy saturates at a size-dependent value in the
 pure phase (0.87-0.90), so it is not a pure scaling function at these sizes.
-`collapse_scrambled2_Y_Z.png` gives `p_c = 0.157 ± 0.028`, `nu = 2.4 ± 1.1`,
-`Q_min = 1.1` (good collapse, wide region); `collapse_scrambled2_I1.png`
-gives `p_c = 0.126 ± 0.020`, `nu = 0.9 ± 0.4`, `Q_min = 4.8`.
+`collapse_scrambled2_Y_Z.png` gives `p_c = 0.155 ± 0.032`, `nu = 2.2 ± 1.1`,
+`Q_min = 1.7` (the `1.3 Q_min` region touches the edge of the map: `nu` is not
+constrained); `collapse_scrambled2_I1.png` gives `p_c = 0.130 ± 0.022`,
+`nu = 0.85 ± 0.27`, `Q_min = 5.8`.
 
 ![weights](figures/y_by_weight.png)
 
@@ -148,12 +153,13 @@ gives `p_c = 0.126 ± 0.020`, `nu = 0.9 ± 0.4`, `Q_min = 4.8`.
 
 ### Limits
 
-- `N = 4, 6, 8` only; `N = 8` has 24 circuits. `N = 10` (6 circuits) is
-  running and will be added; `N = 12` costs about 36 s per record with this
+- `N = 8` has 24 circuits and `N = 10` only 5 (the sweep stopped after 30 of
+  its 36 jobs; about 20 min per circuit and per `p` on one core). `N = 12` costs about 36 s per record with this
   method (`2^N x 2^N` operator) and is out of reach.
 - The importance resampling needs `K << R`; at `K = 2N` it is `K/R <= 1/64`.
 - The scrambling layers are known to the decoder: the decoder is a simulation
   of the circuit, not an experimentally affordable readout.
+- The plain control was not run at `N = 8` (planned in `run.sh`).
 - The drift of the crossings (0.174, 0.161) and the low `nu` of the collapse
   say that these sizes are not yet in the scaling regime.
 
