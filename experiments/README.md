@@ -2023,3 +2023,18 @@ uv run python experiments/synthetic_tasks/run.py --n 8 --circuits 24 --states 16
 uv run python experiments/synthetic_tasks/analyse.py \
     --born-runs experiments/born_budget/runs
 ```
+
+## `product_encoding/` — does a product (angle) encoding see the transition? (#434)
+
+Exact Pauli spectrum of the effect of the #392/#407 Haar circuit (`T = 4N`, no
+final readout), split by weight and by span on the ring, plus its `Y`-free part.
+It gives the one-shot `R^2` of linear targets on product inputs (Bloch sphere or
+XZ circle, `iid` or `flat` target prior) and of fixed-weight sectors. Answer: no
+robust signature of `p_c`. See `product_encoding/README.md`.
+
+```bash
+for n in 4 6 8 10; do uv run python experiments/product_encoding/run.py --n $n; done  # about 1 h on 4 cores
+uv run python experiments/product_encoding/run.py --n 12 --samples 40 \
+    --p 0.05 0.10 0.14 0.17 0.20 0.25 0.35 0.50                              # about 1 h
+uv run python experiments/product_encoding/analyse.py
+```
