@@ -83,20 +83,26 @@ def curve(runs: list[dict], key: str, t_ratio: int | None = None) -> Curve:
     return p, v.mean(axis=0), np.maximum(err, 1e-4)
 
 
-def fit(curves: dict[int, Curve], p_window: tuple[float, float]) -> dict[str, Any]:
-    """Grid then Nelder-Mead minimum of ``Q``, error bars from ``1.3 Q_min``."""
+def fit(
+    curves: dict[int, Curve], p_window: tuple[float, float], subtract: bool = False
+) -> dict[str, Any]:
+    """Grid then Nelder-Mead minimum of ``Q``, error bars from ``1.3 Q_min``.
+
+    ``subtract`` collapses ``O(p, N) - O(p_c, N)``, for the half-chain entropy.
+    """
     pcs = np.linspace(*p_window, 61)
     nus = np.linspace(0.4, 4.0, 61)
-    q = np.array([[hh_quality(curves, a, b) for b in nus] for a in pcs])
+    q = np.array([[hh_quality(curves, a, b, subtract) for b in nus] for a in pcs])
     i, j = np.unravel_index(np.nanargmin(q), q.shape)
     res = minimize(
-        lambda v: hh_quality(curves, float(v[0]), float(v[1])),
+        lambda v: hh_quality(curves, float(v[0]), float(v[1]), subtract),
         [pcs[i], nus[j]],
         method="Nelder-Mead",
         options={"xatol": 1e-5, "fatol": 1e-6},
     )
     pc, nu, qmin = float(res.x[0]), float(res.x[1]), float(res.fun)
-    if qmin > q[i, j]:
+    inside = p_window[0] <= pc <= p_window[1] and nus[0] <= nu <= nus[-1]
+    if qmin > q[i, j] or not inside:
         pc, nu, qmin = float(pcs[i]), float(nus[j]), float(q[i, j])
     reg = quality_region(pcs, nus, q, qmin, FACTOR)
     return {
@@ -122,7 +128,12 @@ def pair_crossings(curves: dict[int, Curve]) -> dict[str, float | None]:
 
 
 def methodology(
-    curves: dict[int, Curve], row: dict[str, Any], out: Path, tag: str, ylabel: str
+    curves: dict[int, Curve],
+    row: dict[str, Any],
+    path: Path,
+    title: str,
+    ylabel: str,
+    symbol: str = "S",
 ) -> None:
     """Crossing, collapse and quality map in the project style."""
     pc, dpc, nu, dnu, qmin = (
@@ -147,14 +158,15 @@ def methodology(
         ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
         ax.axvline(pc, color="0.35", lw=0.8, ls="--")
     ys = np.concatenate(zoom)
-    pad = 0.08 * np.ptp(ys) if ys.size > 1 else 0.05
     ins.set_xlim(lo, hi)
-    ins.set_ylim(ys.min() - pad, ys.max() + pad)
+    if ys.size > 1:
+        pad = 0.08 * np.ptp(ys)
+        ins.set_ylim(ys.min() - pad, ys.max() + pad)
     ins.set_title("zoom near $p_c$ (linear)", fontsize=8, pad=2)
     ins.tick_params(labelsize=7)
     a.set_xlabel("$p$")
     a.set_ylabel(ylabel)
-    a.set_title(r"(a) $S$ vs $p$: the sizes cross at $p_c$", fontsize=10.5)
+    a.set_title(rf"(a) ${symbol}$ vs $p$: the sizes cross at $p_c$", fontsize=10.5)
     b.axvline(0, color="0.35", lw=0.8, ls="--")
     b.set_xlabel(rf"$x = (p - p_c)\,N^{{1/\nu}}$,  $p_c$ = {pc:.3f}, {NU} = {nu:.2f}")
     b.set_ylabel(ylabel)
@@ -210,30 +222,46 @@ def methodology(
         handles, labels, loc="center left", bbox_to_anchor=(1.0, 0.5),
         frameon=False, fontsize=8.8, labelspacing=0.9,
     )  # fmt: skip
-    fig.suptitle(
-        "Parity learnability, Bayes decoder that knows U: periodic brickwork of "
-        f"Z2-symmetric gates, Z measurements, {tag}",
-        fontsize=12,
-    )
+    fig.suptitle(title, fontsize=12)
     fig.tight_layout()
-    fig.savefig(out / f"parity_collapse_{tag.replace(' = ', '').replace(' ', '')}.png",
-                dpi=200, bbox_inches="tight")  # fmt: skip
+    fig.savefig(path, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
+def half_times(data: dict[int, list[dict]]) -> dict[int, dict[float, float | None]]:
+    """``t_1/2(N, p)``: first step (interpolated) where the mean ``S(t) <= 1/2``.
+
+    ``None`` when ``S`` stays above 1/2 up to ``T = 4N``.
+    """
+    out: dict[int, dict[float, float | None]] = {}
+    for n, runs in data.items():
+        out[n] = {}
+        for i, row in enumerate(runs[0]["rows"]):
+            St = np.mean([np.array(r["rows"][i]["S_t"]) for r in runs], axis=0)
+            below = np.flatnonzero(St <= 0.5)
+            if not below.size:
+                out[n][row["p"]] = None
+                continue
+            t = int(below[0])
+            out[n][row["p"]] = float(
+                t - 1 + (St[t - 1] - 0.5) / (St[t - 1] - St[t]) if t > 0 else 0.0
+            )
+    return out
+
+
 def overview(data: dict[int, list[dict]], cross: dict[int, dict], out: Path) -> None:
-    """Accuracy vs ridge, crossings vs T/N, half-chain entropy, S(t)."""
+    """Accuracy vs ridge, crossings vs T/N, I3, S(t), learning time vs N."""
     sizes = list(data)
     cols = blues(len(sizes))
-    fig, axs = plt.subplots(1, 4, figsize=(20, 4.4))
-    a, b, c, d = axs
+    fig, axs = plt.subplots(1, 5, figsize=(25, 4.4))
+    a, b, c, d, e5 = axs
     for col, n in zip(cols, sizes, strict=True):
         p, y, e = curve(data[n], "acc")
         a.errorbar(p, y, yerr=e, fmt="o-", color=col, label=f"N = {n}", **STYLE)
         p, y, e = curve(data[n], "ridge")
         a.errorbar(p, y, yerr=e, fmt="s--", color=col, mfc="white", **STYLE)
-        p, y, e = curve(data[n], "S_half")
-        c.errorbar(p, y / (n / 2), yerr=e / (n / 2), fmt="o-", color=col, **STYLE)
+        p, y, e = curve(data[n], "I3")
+        c.errorbar(p, y, yerr=e, fmt="o-", color=col, **STYLE)
     a.axhline(0.5, color="0.6", lw=0.7)
     a.set_xlabel("$p$")
     a.set_ylabel("accuracy on the parity")
@@ -253,8 +281,9 @@ def overview(data: dict[int, list[dict]], cross: dict[int, dict], out: Path) -> 
     b.set_title("(b) crossings of successive sizes", fontsize=10)
     b.legend(fontsize=8, frameon=False)
     c.set_xlabel("$p$")
-    c.set_ylabel(r"$S_{N/2} / (N/2)$ (bits per site)")
-    c.set_title("(c) half-chain entropy of the final state", fontsize=10)
+    c.axhline(0, color="0.6", lw=0.7)
+    c.set_ylabel(r"$I_3(A:B:C)$ of quarters (bits)")
+    c.set_title("(c) entanglement of the final state (same circuits)", fontsize=10)
     n = sizes[-1]
     run = data[n]
     ps = [r["p"] for r in run[0]["rows"]]
@@ -269,6 +298,19 @@ def overview(data: dict[int, list[dict]], cross: dict[int, dict], out: Path) -> 
     d.set_ylabel(r"$S(t) = E[h(q_t)]$ (bits)")
     d.set_title(f"(d) learning of the parity in time, N = {n}", fontsize=10)
     d.legend(fontsize=8, frameon=False)
+    halves = half_times(data)
+    pv_show = (0.25, 0.3, 0.34, 0.36, 0.4, 0.5)
+    for k, pv in enumerate(pv_show):
+        ns = [n for n in sizes if halves[n].get(pv) is not None]
+        e5.plot(ns, [halves[n][pv] / n for n in ns], "o-", ms=4, lw=1,
+                color=plt.get_cmap("viridis")(k / (len(pv_show) - 1)),
+                label=f"p = {pv}")  # fmt: skip
+    e5.set_yscale("log")
+    e5.axhline(1.0, color="0.6", lw=0.7)
+    e5.set_xlabel("$N$")
+    e5.set_ylabel(r"$t_{1/2} / N$ ($t_{1/2}$: first step with $S \leq 1/2$)")
+    e5.set_title("(e) learning time of the parity (none if > 4N)", fontsize=10)
+    e5.legend(fontsize=8, frameon=False)
     for ax in axs:
         ax.tick_params(labelsize=9)
     fig.tight_layout()
@@ -311,15 +353,48 @@ def main() -> None:
             n: {"p": c[0].tolist(), "S": c[1].tolist(), "err": c[2].tolist()}
             for n, c in curves.items()
         }
-        methodology(fit_curves, row, args.fig, tag,
-                    r"$S = E[h(q_T)]$ (bits)")  # fmt: skip
+        methodology(
+            fit_curves,
+            row,
+            args.fig / f"parity_collapse_T{ratio if ratio > 1 else ''}N.png",
+            "Parity learnability, Bayes decoder that knows U: periodic brickwork "
+            f"of Z2-symmetric gates, Z measurements, {tag}",
+            r"$S = E[h(q_T)]$ (bits)",
+        )
         print(tag, json.dumps(row), json.dumps(cross[ratio]))
-    for key in ("acc", "ridge", "S_half"):
+    i3 = {
+        n: curve(r, "I3")
+        for n, r in data.items()
+        if n % 4 == 0 and n >= 8 and "I3" in r[0]["rows"][0]
+    }
+    if len(i3) >= 2:
+        row = fit(i3, (0.15, 0.45))
+        summary["fits"]["I3"] = {**row, "sizes": sorted(i3)}
+        summary["crossings"]["I3"] = pair_crossings(i3)
+        print("I3", json.dumps(row), json.dumps(summary["crossings"]["I3"]))
+        methodology(
+            i3,
+            row,
+            args.fig / "entanglement_I3_collapse.png",
+            "Entanglement transition of the same Z2 circuits: tripartite mutual "
+            "information of quarters, T = 4N",
+            r"$I_3(A:B:C)$ (bits)",
+            symbol="I_3",
+        )
+    for key in ("acc", "ridge", "S_half", "I3"):
         summary["curves"][key] = {
             n: dict(zip(("p", "mean", "err"), (x.tolist() for x in curve(r, key)),
                         strict=True))
             for n, r in data.items()
+            if key in r[0]["rows"][0]
         }  # fmt: skip
+    half = {n: curve(r, "S_half") for n, r in data.items() if n >= max(args.N_min, 6)}
+    summary["fits"]["S_half (subtracted)"] = {
+        **fit(half, (0.05, 0.5), subtract=True),
+        "sizes": sorted(half),
+    }
+    print("S_half", json.dumps(summary["fits"]["S_half (subtracted)"]))
+    summary["t_half"] = half_times(data)
     overview(data, cross, args.fig)
     (args.fig / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
 

@@ -39,7 +39,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from QELM.models.circuits.haar import haar_unitary
 from QELM.models.circuits.symmetric import z2_gate
 
 # One step: the bonds of a half-layer and their 4 x 4 gates.
@@ -65,7 +64,9 @@ def initial_state(N: int, rng: np.random.Generator) -> np.ndarray:
     psi = np.zeros(2**N, dtype=complex)
     for s in (1, -1):
         sector = np.flatnonzero(signs == s)
-        psi[sector] = haar_unitary(sector.size, rng)[:, 0] / np.sqrt(2.0)
+        # A normalized complex Gaussian vector is a Haar-random state.
+        v = rng.normal(size=sector.size) + 1j * rng.normal(size=sector.size)
+        psi[sector] = v / np.linalg.norm(v) / np.sqrt(2.0)
     return psi
 
 
@@ -131,12 +132,15 @@ class Trajectories:
         label: ``(n,)`` parity ``+1``/``-1`` drawn from ``q[:, -1]``.
         S_half: ``(n,)`` von Neumann entropy (bits) of the first ``N // 2``
             sites in the final state.
+        I3: ``(n,)`` tripartite mutual information (bits) of the final
+            state, :func:`tripartite_information`.
     """
 
     q: np.ndarray
     M: np.ndarray
     label: np.ndarray
     S_half: np.ndarray
+    I3: np.ndarray
 
 
 def simulate(
@@ -163,7 +167,7 @@ def simulate(
     N = int(np.log2(psi0.size))
     T = len(circuit)
     even = parity_signs(N) == 1
-    qs, Ms, Ss = [], [], []
+    qs, Ms, Ss, Is = [], [], [], []
     for start in range(0, n_traj, batch):
         B = min(batch, n_traj - start)
         psi = np.broadcast_to(psi0.reshape((1,) + (2,) * N), (B,) + (2,) * N).copy()
@@ -184,10 +188,67 @@ def simulate(
         qs.append(q)
         Ms.append(M)
         Ss.append(half_chain_entropy(psi.reshape(B, -1)))
+        Is.append(tripartite_information(psi.reshape(B, -1)))
     q_all = np.concatenate(qs)
     label = np.where(rng.random(n_traj) < q_all[:, -1], 1, -1)
     return Trajectories(
-        q=q_all, M=np.concatenate(Ms), label=label, S_half=np.concatenate(Ss)
+        q=q_all,
+        M=np.concatenate(Ms),
+        label=label,
+        S_half=np.concatenate(Ss),
+        I3=np.concatenate(Is),
+    )
+
+
+def subsystem_entropy(psi: np.ndarray, sites: list[int]) -> np.ndarray:
+    """Von Neumann entropy (bits) of ``sites`` in each state of ``psi``.
+
+    Args:
+        psi: ``(B, 2**N)`` normalized states, site 0 the most significant bit.
+        sites: The sites of the subsystem.
+
+    Returns:
+        ``(B,)`` entropies.
+    """
+    B, dim = psi.shape
+    N = dim.bit_length() - 1
+    k = len(sites)
+    if k in (0, N):
+        return np.zeros(B)
+    T = np.moveaxis(psi.reshape((B,) + (2,) * N), [s + 1 for s in sites],
+                    list(range(1, k + 1)))  # fmt: skip
+    s = np.linalg.svd(T.reshape(B, 2**k, -1), compute_uv=False)
+    lam = s**2
+    lam = lam / lam.sum(axis=1, keepdims=True)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        terms = np.where(lam > 1e-15, -lam * np.log2(lam), 0.0)
+    return np.asarray(terms.sum(axis=1))
+
+
+def tripartite_information(psi: np.ndarray) -> np.ndarray:
+    """``I3(A:B:C)`` (bits) of contiguous regions of ``N // 4`` sites each.
+
+    ``A = [0, q)``, ``B = [q, 2q)``, ``C = [2q, 3q)`` with ``q = N // 4``,
+    the rest ``D``: ``I3 = S_A + S_B + S_C - S_AB - S_BC - S_AC + S_ABC``.
+    Negative and extensive in the volume-law phase, zero in the area-law
+    phase; its curves for different ``N`` cross at the entanglement
+    transition (Zabalo et al., PRB 101, 060301(R) (2020)).
+
+    Args:
+        psi: ``(B, 2**N)`` normalized states, ``N >= 4``.
+
+    Returns:
+        ``(B,)`` values.
+    """
+    N = psi.shape[1].bit_length() - 1
+    q = N // 4
+    A, Bs, C = list(range(q)), list(range(q, 2 * q)), list(range(2 * q, 3 * q))
+
+    def S(sites: list[int]) -> np.ndarray:
+        return subsystem_entropy(psi, sites)
+
+    return np.asarray(
+        S(A) + S(Bs) + S(C) - S(A + Bs) - S(Bs + C) - S(A + C) + S(A + Bs + C)
     )
 
 

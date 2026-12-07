@@ -18,6 +18,8 @@ from QELM.evaluation.z2_parity import (
     periodic_bonds,
     ridge_accuracy,
     simulate,
+    subsystem_entropy,
+    tripartite_information,
 )
 from QELM.models.circuits.base import apply_two_qubit_gate
 
@@ -168,3 +170,29 @@ def test_ridge_learns_linear_label_and_not_parity():
     assert ridge_accuracy(M, M[:, 0, 0].astype(int)) > 0.99
     parity = np.prod(M.reshape(2000, -1)[:, :2], axis=1).astype(int)
     assert abs(ridge_accuracy(M, parity) - 0.5) < 0.06
+
+
+def test_subsystem_entropy_and_i3():
+    rng = np.random.default_rng(8)
+    N = 4
+    psi = rng.normal(size=2**N) + 1j * rng.normal(size=2**N)
+    psi /= np.linalg.norm(psi)
+    batch = psi[None, :]
+    # Pure state: S(X) = S(complement), half chain agrees.
+    assert np.allclose(
+        subsystem_entropy(batch, [0, 2]), subsystem_entropy(batch, [1, 3])
+    )
+    assert np.allclose(subsystem_entropy(batch, [0, 1]), half_chain_entropy(batch))
+    # GHZ on 4 qubits: every S = 1 bit, I3 = 1 + 1 + 1 - 1 - 1 - 1 + 1 = 1.
+    ghz = np.zeros((1, 16))
+    ghz[0, 0] = ghz[0, 15] = 1 / np.sqrt(2)
+    assert np.allclose(tripartite_information(ghz), 1.0)
+    # Product state: 0.
+    prod = np.zeros((1, 16))
+    prod[0, 5] = 1.0
+    assert np.allclose(tripartite_information(prod), 0.0)
+    # Two Bell pairs (0, 2) and (1, 3): S_A = S_B = S_C = 1, S_AB = 2,
+    # S_BC = 2, S_AC = 0, S_ABC = 1, so I3 = 3 - 4 + 1 = 0.
+    bell = np.array([1, 0, 0, 1]) / np.sqrt(2)
+    st = np.einsum("ac,bd->abcd", bell.reshape(2, 2), bell.reshape(2, 2))
+    assert np.allclose(tripartite_information(st.reshape(1, 16)), 0.0)

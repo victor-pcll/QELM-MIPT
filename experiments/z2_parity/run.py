@@ -16,21 +16,29 @@ One ``N<N>_seed<seed>.json`` per circuit lands in ``--out`` (existing files
 are skipped, so a run can be resumed), with ``rows``, one per ``p``:
 ``S_t`` (mean ``h(q_t)`` in bits for ``t = 0..T``), the
 :func:`~QELM.evaluation.z2_parity.bayes_statistics` of the final posterior,
-``S_half`` (mean half-chain entropy, bits) and ``ridge`` (test accuracy of
+``S_half`` (mean half-chain entropy, bits), ``I3`` (mean tripartite
+mutual information of quarters, bits) and ``ridge`` (test accuracy of
 the ridge on ``vec(M)``, 70/30 split). ``analyse.py`` draws the figures.
 """
 
 from __future__ import annotations
 
-import argparse
-import json
-import time
-from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
+import os
 
-import numpy as np
+# One BLAS thread per worker: the workers already fill the cores, and the
+# batched SVDs of the entropies are many times slower when threads compete.
+for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
 
-from QELM.evaluation.z2_parity import (
+import argparse  # noqa: E402
+import json  # noqa: E402
+import time  # noqa: E402
+from concurrent.futures import ProcessPoolExecutor  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+from QELM.evaluation.z2_parity import (  # noqa: E402
     bayes_statistics,
     binary_entropy,
     draw_circuit,
@@ -78,12 +86,14 @@ def run_circuit(
                 "S_t": binary_entropy(tr.q).mean(axis=0).tolist(),
                 **stats,
                 "S_half": float(tr.S_half.mean()),
+                "I3": float(tr.I3.mean()),
                 "ridge": ridge_accuracy(tr.M, tr.label, seed=seed),
             }
         )
         print(
             f"N={N} seed={seed} p={p:.2f} S={stats['S']:.3f} acc={stats['acc']:.3f} "
             f"ridge={rows[-1]['ridge']:.3f} S_half={rows[-1]['S_half']:.2f} "
+            f"I3={rows[-1]['I3']:.2f} "
             f"({time.time() - t0:.0f}s)",
             flush=True,
         )
