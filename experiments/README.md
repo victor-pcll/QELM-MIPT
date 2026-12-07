@@ -2023,3 +2023,26 @@ uv run python experiments/synthetic_tasks/run.py --n 8 --circuits 24 --states 16
 uv run python experiments/synthetic_tasks/analyse.py \
     --born-runs experiments/born_budget/runs
 ```
+
+## `reference_bayes/` — reference qubit read by a Bayesian decoder that knows the circuit (#432)
+
+Periodic Haar brickwork of #407 (gates and measured sites fixed per circuit),
+a hidden bit `Q` written on the middle site after `t0 = 2N` scrambling
+half-layers, then `T = 2N` more; the exact decoder computes
+`P(m | Q, U)` for both `Q` (the Bell-pair reference qubit `R`). Outputs: entropy
+and purity of `R`, Bayes accuracy from `K` records. See
+`reference_bayes/README.md`.
+
+```bash
+uv run python experiments/reference_bayes/run.py --sizes 4 6 8 10 12 \
+    --circuits 1000 600 400 200 64 --chunk 8 --out RUNS        # about 1 h on 4 cores
+uv run python experiments/reference_bayes/run.py --sizes 14 --circuits 24 --chunk 2 \
+    --ps 0.11 0.13 0.15 0.16 0.17 0.18 0.19 0.20 0.21 0.23 0.25 --out RUNS  # about 1 h 15
+uv run python experiments/reference_bayes/run.py --sizes 4 6 8 10 \
+    --circuits 600 400 200 100 --t0 0 --out RUNS_T0ZERO          # Dehghani protocol
+uv run python experiments/reference_bayes/analyse.py --runs RUNS \
+    --out experiments/reference_bayes/figures
+```
+
+`run.py` skips the `(N, p)` files already written, so an interrupted sweep
+resumes where it stopped.
