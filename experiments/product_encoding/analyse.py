@@ -320,7 +320,8 @@ def main(argv: list[str] | None = None) -> None:
     ax.set_xlabel("k / N")
     ax.set_ylabel("crossing p of $Y_k$")
     ax.set_title(
-        "(e) where each weight sector crosses (none above k/N ~ 0.8)", fontsize=10
+        "(e) crossing p of each weight sector (10/12: 32 circuits, coarse p grid)",
+        fontsize=10,
     )
     ax.legend(fontsize=8)
 

@@ -82,7 +82,7 @@ of neighbouring sizes of the weight sector at fixed `k / N` (`log Y_k`
 interpolated in `k / N`). (f) Raw `R^2` at `K = 1`, `p = 0.17`. Grey band:
 `p_c` of `Delta` (0.1685 ± 0.0022).
 
-| task | 4 / 6 | 6 / 8 | 8 / 10 |
+| task (10/12 pair not resolved, see below) | 4 / 6 | 6 / 8 | 8 / 10 |
 | --- | --- | --- | --- |
 | Haar inputs, flat target (reference) | 0.149 ± 0.006 | 0.167 ± 0.013 | 0.175 ± 0.020 |
 | sphere, `iid` | none | none | none |
@@ -120,8 +120,16 @@ interpolated in `k / N`). (f) Raw `R^2` at `K = 1`, `p = 0.17`. Grey band:
   by more than its errors. This sector is the one that makes `Tr J` cross. It
   is not a property a natural data set would select, and choosing `k / N`
   tunes the crossing.
+- **`N = 12` (trend check, 32 circuits, 6 values of `p`).** The isotropic
+  reference stays on the common curve at `p = 0.17` (`Y` = 0.767 ± 0.010 at
+  `N = 10`, 0.765 ± 0.030 at `N = 12`). The `iid` and `flat` product tasks
+  keep their ordering (sphere `iid` at `p = 0.17`: 20.6 at `N = 10`, 42.3 at
+  `N = 12`), so the conclusion does not change. On this coarse grid the 10/12
+  crossings of the weight sectors all fall at 0.13-0.15 with errors of 0.02 to
+  0.1, including `k / N = 0.9-1`, which never cross for the smaller sizes.
+  They are not resolved and are not used.
 - **Variance wall (f).** The raw `R^2` of the `iid` tasks falls like about
-  `3^-N` (sphere: `1.1e-2`, `3.2e-3`, `1.0e-3`, `3.3e-4`) and resolving it
+  `3^-N` (sphere: `1.1e-2`, `3.2e-3`, `1.0e-3`, `3.3e-4`, `7.7e-5` for `N = 4` to 12) and resolving it
   needs about `9 / (R^2)^2` test inputs at `K = 1`, about
   `10^8` at `N = 10`. The `flat` tasks are another factor `2^N` below
   (`3e-6` at `N = 10`, sphere), close to the isotropic Haar task
