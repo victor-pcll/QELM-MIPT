@@ -12,6 +12,7 @@ from QELM.evaluation.born_spectrum import (
     draw_circuit,
     effective_dimension,
     gram,
+    gram_spectrum,
     sample_effects,
 )
 from QELM.evaluation.fisher_anatomy import pauli_coordinates
@@ -22,6 +23,8 @@ from QELM.evaluation.synthetic_tasks import (
     cross_gram,
     decoder_terms,
     haar_state,
+    one_shot_bias_bound,
+    one_shot_y,
     pure_r2,
     sample_effects_for_state,
     state_scores,
@@ -241,3 +244,45 @@ def test_monte_carlo_agrees_with_exact_r2(k: int) -> None:
     r2_th = float(task_r2_matched(cal.mu, k, sigma2, dim))
     assert abs(r2_mc - r2_th) < 4 * err
     assert r2_th > 0
+
+
+# ---------------------------------------------------------------------------
+# One-shot learnability from Born samples of W (issue #422)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("n", [4, 6, 8])
+def test_one_shot_y_is_trace_of_j_up_to_the_bound(n: int) -> None:
+    """At K = 1 and lambda = 2^N + 1, Y = Tr J / (2^N - 1) within the bound."""
+    rng = np.random.default_rng(n)
+    mu = rng.uniform(0, 1, size=4**n // 3) ** 3  # 0 <= J <= 1, uneven spectrum
+    s2 = 1.0 / (2**n + 1)
+    y = float(task_r2_matched(mu, 1, s2, 4**n - 1) / pure_r2(n, 1, s2))
+    y_w = mu.sum() / (2**n - 1)
+    lam = 2**n + 1
+    exact_bias = np.sum(mu**3 / (mu + lam) ** 2) / (2**n - 1)
+    assert y_w - y == pytest.approx(exact_bias, rel=1e-6)
+    mu_bar = np.sum(mu**2) / mu.sum()
+    assert 0 <= (y_w - y) / y_w <= one_shot_bias_bound(mu_bar, n)
+
+
+def test_one_shot_y_from_circuit_weights_matches_spectrum() -> None:
+    """The mean of W = 2^N Tr[e^2] - 1 over Born records is Tr J_S."""
+    rng = np.random.default_rng(7)
+    n = 4
+    circuit = draw_circuit(n, 0.2, 4 * n, rng)
+    e = sample_effects(circuit, 200, rng)
+    g = gram(e)
+    w = 2**n * np.einsum("sij,sji->s", e, e).real - 1
+    np.testing.assert_allclose(w, np.diag(g), rtol=1e-10, atol=1e-10)
+    mean, err = one_shot_y(w, n)
+    assert mean == pytest.approx(gram_spectrum(g).sum() / (2**n - 1), rel=1e-10)
+    assert err > 0
+    # W = 2^(N - Delta_2) - 1, Delta_2 the Renyi-2 entropy of e_m / Tr e_m
+    delta2 = -np.log2(np.einsum("sij,sji->s", e, e).real)
+    np.testing.assert_allclose(w, 2.0 ** (n - delta2) - 1, rtol=1e-10)
+
+
+def test_one_shot_y_needs_two_samples() -> None:
+    with pytest.raises(ValueError):
+        one_shot_y(np.array([3.0]), 4)
