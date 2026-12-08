@@ -69,6 +69,7 @@ commands and every option of the launchers.
 | [`QELM_S/`](QELM_S/README.md) | entanglement entropy and phase label, TFIM vs Floquet / Haar / U(1) | Floquet vs continuous, phase classification (task 1C) |
 | [`diagnostics/`](diagnostics/README.md) | chaos and locality of every reservoir | why a reservoir shows the MIPT or not |
 | [`double_descent/`](double_descent/README.md) | MNIST with a QELM readout | statistics of the readout |
+| [`purity_recognition/`](purity_recognition/README.md) | pure vs maximally mixed input from `K` shots, pair statistic, Haar `N` = 4-8 (moments to 10) | does a state-phase recognition task see the MIPT (task 2, #427) |
 | [`example/`](example/README.md) | test sweep and template script | smoke test |
 
 ## Run the test experiment
@@ -2046,3 +2047,17 @@ uv run python experiments/reference_bayes/analyse.py --runs RUNS \
 
 `run.py` skips the `(N, p)` files already written, so an interrupted sweep
 resumes where it stopped.
+## `product_encoding/` — does a product (angle) encoding see the transition? (#434)
+
+Exact Pauli spectrum of the effect of the #392/#407 Haar circuit (`T = 4N`, no
+final readout), split by weight and by span on the ring, plus its `Y`-free part.
+It gives the one-shot `R^2` of linear targets on product inputs (Bloch sphere or
+XZ circle, `iid` or `flat` target prior) and of fixed-weight sectors. Answer: no
+robust signature of `p_c`. See `product_encoding/README.md`.
+
+```bash
+for n in 4 6 8 10; do uv run python experiments/product_encoding/run.py --n $n; done  # about 1 h on 4 cores
+uv run python experiments/product_encoding/run.py --n 12 --samples 40 \
+    --p 0.05 0.10 0.14 0.17 0.20 0.25 0.35 0.50                              # about 1 h
+uv run python experiments/product_encoding/analyse.py
+```
