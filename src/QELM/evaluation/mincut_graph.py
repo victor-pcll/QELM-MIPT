@@ -272,3 +272,48 @@ def hartley_mincut(
         else:
             edges.append(Edge(last, SINK, 1, "final", s))
     return _max_flow(edges, nodes, SOURCE, SINK)[0]
+
+
+def periodic_mincut(mask: np.ndarray) -> int:
+    """Min cut ``C`` of the periodic half-layer brickwork, no final readout.
+
+    Geometry of :func:`QELM.evaluation.born_spectrum.draw_circuit` (issue
+    #422): half-layer ``t`` applies the gates of
+    :func:`QELM.models.circuits.stabilizer.periodic_bonds` ``(n, t)``, then
+    measures the sites with ``mask[t]``. Costs as in :func:`spacetime_graph`,
+    with the causal pruning of :func:`causal_prune` (the legs leaving the last
+    layer are traced out). For Haar gates the span of the effects has
+    dimension ``2^C``, identity included, so the Fisher frame ``J`` (non-identity
+    Pauli strings) has ``rank J = 2^C - 1`` (checked against the exact rank in
+    the tests), and the flat-task ``R^2`` of the ridge at ``lambda -> 0+`` with
+    infinitely many shots is ``(2^C - 1) / (4^N - 1)``.
+
+    Args:
+        mask: Boolean array ``(T, n)``, ``n`` even, ``T`` half-layers.
+
+    Returns:
+        ``C`` in bits, from 0 to ``2 n``.
+    """
+    mask = np.asarray(mask, dtype=bool)
+    depth, n = mask.shape
+    if n < 2 or n % 2:
+        raise ValueError(f"n must be even and >= 2, got {n}.")
+    nodes = 2
+    edges: list[Edge] = []
+    leg = [SOURCE] * n
+    bits = [2] * n
+    for t in range(depth):
+        start = t % 2
+        for k in range(start, n, 2):
+            gate = nodes
+            nodes += 1
+            for s in (k, (k + 1) % n):
+                edges.append(Edge(leg[s], gate, bits[s], "wire", s))
+                leg[s], bits[s] = gate, 2
+        for site in np.flatnonzero(mask[t]).tolist():
+            meas = nodes
+            nodes += 1
+            edges.append(Edge(leg[site], meas, 1, "wire", site))
+            edges.append(Edge(meas, SINK, 1, "record", site))
+            leg[site], bits[site] = meas, 1
+    return _max_flow(causal_prune(edges), nodes, SOURCE, SINK)[0]

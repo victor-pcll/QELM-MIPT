@@ -70,6 +70,7 @@ commands and every option of the launchers.
 | [`QELM_S/`](QELM_S/README.md) | entanglement entropy and phase label, TFIM vs Floquet / Haar / U(1) | Floquet vs continuous, phase classification (task 1C) |
 | [`diagnostics/`](diagnostics/README.md) | chaos and locality of every reservoir | why a reservoir shows the MIPT or not |
 | [`double_descent/`](double_descent/README.md) | MNIST with a QELM readout | statistics of the readout |
+| [`purity_recognition/`](purity_recognition/README.md) | pure vs maximally mixed input from `K` shots, pair statistic, Haar `N` = 4-8 (moments to 10) | does a state-phase recognition task see the MIPT (task 2, #427) |
 | [`example/`](example/README.md) | test sweep and template script | smoke test |
 
 ## Run the test experiment
@@ -2038,4 +2039,50 @@ uv run python experiments/z2_parity/run.py --N 12 --seeds 8 --n-traj 500
 uv run python experiments/z2_parity/run.py --N 14 --seeds 8 --n-traj 300   # ~20 min on 4 cores
 uv run python experiments/z2_parity/run.py --N 16 --seeds 6 --n-traj 160   # ~70 min on 4 cores
 uv run python experiments/z2_parity/analyse.py --runs outputs/z2_parity
+## `pauli_probes/` — isotropic tomography with single-Pauli probes (#435)
+
+The flat-task learnability of `synthetic_tasks/` with the Haar pure inputs replaced
+by the finite ensemble of mixed states `(I ± P_a) / 2^N` (uniform non-identity Pauli
+string, uniform sign), matched ridge `lambda = (4^N - 1)/K`; Monte Carlo with exact
+Born shots of the probes and the exact formula with `sigma^2 = 1/(4^N - 1)`. See
+`pauli_probes/README.md`.
+
+```bash
+uv run python experiments/pauli_probes/run.py --n 4 --circuits 128 --probes 64
+uv run python experiments/pauli_probes/run.py --n 6 --circuits 24 --probes 32
+uv run python experiments/pauli_probes/run.py --n 8 --circuits 6 --probes 16 \
+    --shots 1 4 16 64                                    # about 1 h on 4 cores
+uv run python experiments/pauli_probes/analyse.py --runs outputs/pauli_probes/runs \
+    --born-runs /path/to/born-budget-407/runs \
+    --moments /path/to/transition-map-416/moments
+## `product_encoding/` — does a product (angle) encoding see the transition? (#434)
+
+Exact Pauli spectrum of the effect of the #392/#407 Haar circuit (`T = 4N`, no
+final readout), split by weight and by span on the ring, plus its `Y`-free part.
+It gives the one-shot `R^2` of linear targets on product inputs (Bloch sphere or
+XZ circle, `iid` or `flat` target prior) and of fixed-weight sectors. Answer: no
+robust signature of `p_c`. See `product_encoding/README.md`.
+
+```bash
+for n in 4 6 8 10; do uv run python experiments/product_encoding/run.py --n $n; done  # about 1 h on 4 cores
+uv run python experiments/product_encoding/run.py --n 12 --samples 40 \
+    --p 0.05 0.10 0.14 0.17 0.20 0.25 0.35 0.50                              # about 1 h
+uv run python experiments/product_encoding/analyse.py
+```
+
+## `blackbox_k1/` — black-box one-shot training against the exact `R^2(K=1)` (#442)
+
+The QELM readout trained from `S` input states with one shot each (state-prior online
+training of Romancino et al., one-hot record readout; ridge on parities of at most `k`
+record bits; pair estimate), never using `E_m` or `J`, against the exact one-shot
+score and the depth gain `G` of #438. It reaches the exact value only for
+`S ≈ 30-100 x 4^N x 2^{H_2(record)}` (pair estimate: `≈ 20 x 2^{H_2}`), so the check
+is possible at `N = 4` (and `N = 6` at small `p T`). See `blackbox_k1/README.md`.
+
+```bash
+OMP_NUM_THREADS=1 uv run python experiments/blackbox_k1/run.py --n 4 --circuits 12 \
+    --s-max 20 --parity 1 2 --workers 3                       # about 3 h on 4 cores
+OMP_NUM_THREADS=1 uv run python experiments/blackbox_k1/run.py --n 6 \
+    --p 0.08 0.16 0.24 0.32 --circuits 4 --s-min 10 --s-max 19 --parity 1 --records 200
+uv run python experiments/blackbox_k1/analyse.py
 ```
