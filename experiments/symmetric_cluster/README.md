@@ -1,0 +1,137 @@
+# Three phases of the symmetric Z2×Z2 cluster circuit from QELM probes (issue #448)
+
+#445 studied the measurement-only cluster chain, the `p_u = 0` edge of the
+phase diagram of Lavasani, Alavirad & Barkeshli (Nat. Phys. 17, 342 (2021)),
+where the SPT / trivial transition at `p_s = 1/2` is a tricritical point.
+Symmetric unitaries (`p_u > 0`) open a volume-law phase between the two
+area-law phases. This folder maps the three phases with two QELM probes, the
+edge mutual learnability `I_2(L:R)` of #445 and the bulk `Delta` (#346), and
+checks them against the critical points of the paper.
+
+**Short answer.** Both probes find the three phases, and the edge probe alone
+recovers the paper's critical points on all three cuts: the peak of
+`I_2(L:R)` sits at `p_u = 0.353` on `p_s = 0` (paper 0.355(3)) and at
+`p_s = 0.104` on `p_u = 0.3` (paper 0.102(3)), and its step collapses at
+`p_u = 0.6671 ± 0.0054` on `p_t = 0` (paper 0.663(4)).
+
+## Experiment overview
+
+| | |
+| --- | --- |
+| Scripts | `run.py` (`--cut ps0`, `pt0`, `pu03` or `grid`), `analyse.py` (FSS, figures, `summary.json`) |
+| Library | `QELM.evaluation.symmetric_cluster` (tests: `tests/test_symmetric_cluster.py`) |
+| Physical model | Open chain, `X` basis of #445 (the paper's `Z_i` is our `X_i`). One time step = `N` sequential updates; each update is, with probability `p_u`, a random symmetric three-qubit Clifford on `(i-1, i, i+1)`, `i` in `1 .. N-2`; with `p_s`, a measurement of `X_i`, `i` in `0 .. N-1`; with `p_t = 1 - p_u - p_s`, a measurement of `Z_{i-1} X_i Z_{i+1}`, `i` in `1 .. N-2` |
+| Symmetric gates | The 12288 Cliffords that fix `X_0 X_2` and `X_1` exactly (`768` symplectic classes × 16 Paulis), drawn uniformly |
+| Sizes, samples | Cuts: `N` = 16, 24, 32, 48, 64, 128 (1000, 800, 600, 400, 300, 100 circuits per point); grid: `N` = 32 (400), 64 (200) |
+| Cuts | `p_s = 0`: `p_u` 0.20–0.60; `p_t = 0`: `p_u` 0.50–0.85; `p_u = 0.3`: `p_s` 0–0.70 (step 0.025); grid: step 0.05 on the triangle |
+| Depths | `T = N, 2N, 4N` time steps (`2N` for the grid); results at `T = 2N` |
+| Probes | Edge: input in the edge logical qubits (cluster start of #445), `I_2(L:R) = k_LR - k_L - k_R`. Bulk: one reference per site, `Delta = N - rank(G)` |
+| Issues / PRs | #448; follows #445 |
+
+## Methodology
+
+1. **Gates.** `symmetric_gates()` is the closure of the `pi/4` rotations and
+   Pauli gates of the 15 strings that commute with `X_0 X_2` and `X_1`. Its
+   size, 12288, is the full count `|Sp(6, 2)| / (63 · 30) · 16` (tested), so
+   the closure is the whole symmetric group. Each gate is compiled once into
+   a `stim` program (tested against its tableau).
+2. **One circuit, two runs.** The same update sequence runs twice: with the
+   edge inputs (`k_L, k_R, k_LR` of #445) and with one reference per site
+   (`Delta`). Both are outcome independent and monotone in `T` (tested);
+   `Delta` matches the dense entropy of the references for `N = 5` (tested).
+3. **Signatures.** Trivial: `Delta -> 0`, `I_2 = 2` bits (the two charges are
+   read). SPT: `Delta -> 2` (edge logical qubits), `I_2 = 0`. Volume law:
+   `Delta ∝ N`, `I_2 = 0`. The grid classifies a point as volume law when
+   `Delta(64) / Delta(32) > 1.4` and `Delta(64) > 3`, otherwise trivial if
+   `I_2 > 1`, SPT if not.
+4. **FSS.** `O(p, N) = F((p - p_c) N^{1/nu})`, exact Houdayer–Hartmann `Q`,
+   error bars from `Q <= 1.3 Q_min`. Peak positions: parabola through the five
+   top points.
+
+## Results and discussion
+
+- **Phase diagram** (`figures/triangle.png`, right triangle `p_s`, `p_u`).
+  The volume law fills the top, from `p_u ≈ 0.35` on the SPT side
+  (`p_s = 0`) and `p_u ≈ 0.65` on the trivial side (`p_t = 0`), narrowing
+  towards the tricritical point at `p_u = 0`, `p_s = 1/2`, as in Fig. 1b of the
+  paper. `I_2(L:R) = 2` bits fills the trivial phase. A few points on the
+  volume-law / trivial boundary come out "SPT": they are critical, and
+  neither probe has decided at `N = 64`.
+- **`p_t = 0`, volume law → trivial** (`figures/pt0_*_collapse.png`).
+  `Delta`: `p_c = 0.6634 ± 0.0052`, `nu = 1.23 ± 0.07`, `Q_min = 3.3`.
+  `I_2(L:R)` (a step from 2 to 0 bits): `p_c = 0.6671 ± 0.0054`,
+  `nu = 1.28 ± 0.12`, `Q_min = 2.2`. Paper: `0.663(4)`.
+- **`p_s = 0`, SPT → volume law** (`figures/ps0_*_collapse.png`).
+  `I_2(L:R)` has a peak whose position is stable: 0.352, 0.359, 0.353, 0.354,
+  0.353 for `N` = 24, 32, 48, 64, 128 (paper `0.355(3)`); its height falls
+  slowly (0.81 → 0.57). On either side the edges are not read: the SPT phase
+  protects them, the volume law scrambles them. Only near `p_c` does the
+  record learn the two charges. The free collapses sit lower, `p_c = 0.335`
+  (`I_2`) and `0.339` (`Delta`): a peak whose height drifts, and a `Delta`
+  that holds the two edge bits on the SPT side, do not collapse without a
+  prefactor. The peak position is the clean estimator here.
+- **`p_u = 0.3`: three phases on one cut** (`figures/cuts.png`, right). At
+  `N = 128`, `I_2` peaks at `p_s = 0.104` (paper SPT → volume law
+  `0.102(3)`), dips over the volume-law window `0.15–0.30` (where `Delta / N`
+  stays at 0.03 for every `N`), then steps to 2 bits. Collapse of the step:
+  `p_c = 0.3506 ± 0.0078`, `nu = 1.42 ± 0.23`; linear interpolation of the
+  paper's values at `p_u = 0.2` and `0.4` gives `≈ 0.366`.
+- **Scores and gains** (`figures/scores_gains.png`). One-shot scores at
+  `T = 2N`, edge `R^2_LR ∝ E[W_LR] / 15` and bulk `R^2 ∝ E[2^{-Delta}]`
+  (#407, #438), and depth gains `G` between `2N` and `4N`. On `p_t = 0` both
+  scores cross at `p_u ≈ 0.663`, the paper's value; both `G` peak on the
+  volume-law side (0.675 at `N = 128`). On `p_s = 0` all four peak at
+  0.35–0.375 (0.35 at `N = 128`); the bulk score tends to `1/4 = 2^{-2}` on
+  the SPT side (two unread edge bits). On `p_u = 0.3` at `N = 128`, a peak
+  near `p_s ≈ 0.10–0.12` and a dip over the volume-law window; at smaller `N`
+  `G` is a plateau. Not collapsed (peaks still drifting, 100 circuits at
+  `N = 128`).
+- **Caveats.** The `p_u = 0.3` volume-law phase is weak at these sizes
+  (`Delta / N ≈ 0.03`). The peak only separates from the step at
+  `N >= 64`. 100 circuits per point at `N = 128`.
+
+## Figures
+
+![Triangle](figures/triangle.png)
+
+`triangle.png` (`analyse.py`, #448). Right triangle `p_s` (horizontal),
+`p_u` (vertical), `p_t = 1 - p_u - p_s`. (a) `Delta / N`, (b) `I_2(L:R)` at
+`N = 64`, `T = 2N`; (c) phase from `N = 32` and `64` (rule in Methodology).
+
+![Cuts](figures/cuts.png)
+
+`cuts.png`. Top: `Delta / N`; bottom: `I_2(L:R)`; columns `p_s = 0`,
+`p_t = 0`, `p_u = 0.3`; `N` = 16 to 128 (light to dark blue), standard errors.
+
+![p_t = 0, I_2](figures/pt0_i2_collapse.png)
+
+`pt0_i2_collapse.png`. `I_2(L:R)` on `p_t = 0`: (a) against `p_u` (grey band
+`p_c ± δp_c`, dotted: paper), (b) collapse, (c) `Q(p_c, nu)` map, triangle:
+paper value with `nu = 4/3`. `pt0_delta_collapse.png`: same for `Delta`.
+
+![p_s = 0, I_2](figures/ps0_i2_collapse.png)
+
+`ps0_i2_collapse.png`. `I_2(L:R)` on `p_s = 0`, same panels.
+`ps0_delta_collapse.png`: `Delta`.
+
+![p_u = 0.3, I_2](figures/pu03_i2_collapse.png)
+
+`pu03_i2_collapse.png`. `I_2(L:R)` on `p_u = 0.3`; collapse on
+`0.25 <= p_s <= 0.5` (volume law → trivial).
+
+![Scores and gains](figures/scores_gains.png)
+
+`scores_gains.png`. Rows: edge `R^2_LR(K = 1)`, bulk `R^2(K = 1)` (`T = 2N`),
+edge `G`, bulk `G` (`4N` minus `2N`); columns: the three cuts; dotted: the
+paper's critical points.
+
+## Run
+
+    R=experiments/symmetric_cluster/run.py
+    for cut in ps0 pt0 pu03; do
+        OMP_NUM_THREADS=1 uv run python $R --cut $cut --n 32 --samples 600   # 1.5–3 min
+    done   # N = 16 .. 64: about 1 h in all; N = 128, 100 circuits: 13, 10, 26 min
+    OMP_NUM_THREADS=1 uv run python $R --cut grid --n 64 --samples 200 --ratios 2   # 20 min
+    uv run python experiments/symmetric_cluster/analyse.py
+
+(4 cores.) Data in `outputs/symmetric_cluster/` (git-ignored).

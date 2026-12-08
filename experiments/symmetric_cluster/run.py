@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Edge ranks and bulk Delta of the symmetric cluster circuit (three phases).
+
+Protocol of :mod:`QELM.evaluation.symmetric_cluster` (Lavasani, Alavirad &
+Barkeshli 2021, ``X`` basis): updates drawn with probabilities
+``(p_u, p_s, p_t)``. For each point and circuit, two runs of the same update
+sequence: the edge probe (``k_L, k_R, k_LR``, input in the edge logical
+qubits) and the bulk probe (``Delta``, one reference per site), read at
+``T = r N`` time steps for the ``--ratios``.
+
+Cuts (``--cut``): ``ps0`` (``p_s = 0``, ``p_u`` varies), ``pt0``
+(``p_t = 0``), ``pu03`` (``p_u = 0.3``, ``p_s`` varies), ``grid`` (triangle,
+step 0.05).
+
+Output: ``<out>/<cut>_N<N>.npz`` with ``k`` ``(samples, points, depths, 3)``,
+``delta`` ``(samples, points, depths)``, ``p_u``, ``p_s``, ``depths``.
+
+    OMP_NUM_THREADS=1 uv run python experiments/symmetric_cluster/run.py \
+        --cut ps0 --n 32 --samples 600
+"""
+
+from __future__ import annotations
+
+import argparse
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+from QELM.evaluation.symmetric_cluster import bulk_run, draw, edge_run, gate_programs
+
+CUTS = ("ps0", "pt0", "pu03", "grid")
+
+
+def points(cut: str) -> list[tuple[float, float]]:
+    """``(p_u, p_s)`` of the cut."""
+    if cut == "ps0":
+        return [(round(u, 4), 0.0) for u in np.arange(0.20, 0.6001, 0.025)]
+    if cut == "pt0":
+        return [(round(u, 4), round(1 - u, 4)) for u in np.arange(0.50, 0.8501, 0.025)]
+    if cut == "pu03":
+        return [(0.3, round(s, 4)) for s in np.arange(0.0, 0.7001, 0.025)]
+    grid = np.round(np.arange(0.0, 1.0001, 0.05), 4)
+    return [(u, s) for u in grid for s in grid if u + s <= 1 + 1e-9]
+
+
+def one(n: int, pts: list[tuple[float, float]], depths: list[int], cut: int, i: int):
+    gate_programs()
+    k = np.zeros((len(pts), len(depths), 3), dtype=np.int8)
+    d = np.zeros((len(pts), len(depths)), dtype=np.int16)
+    for j, (pu, ps) in enumerate(pts):
+        rng = np.random.default_rng((n, i, j, cut, 4460))
+        c = draw(n, max(depths), pu, ps, rng)
+        k[j] = edge_run(c, depths, seed=i)
+        d[j] = bulk_run(c, depths, seed=i)
+    return k, d
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cut", choices=CUTS, default="ps0")
+    ap.add_argument("--n", type=int, default=16)
+    ap.add_argument("--samples", type=int, default=100)
+    ap.add_argument("--ratios", type=int, nargs="+", default=[1, 2, 4])
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--out", type=Path, default=Path("outputs/symmetric_cluster"))
+    a = ap.parse_args()
+    pts = points(a.cut)
+    depths = [r * a.n for r in a.ratios]
+    t = time.time()
+    jobs = [(a.n, pts, depths, CUTS.index(a.cut), i) for i in range(a.samples)]
+    with ProcessPoolExecutor(a.workers) as ex:
+        res = list(ex.map(one, *zip(*jobs, strict=True), chunksize=2))
+    a.out.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        a.out / f"{a.cut}_N{a.n}.npz",
+        k=np.array([r[0] for r in res]),
+        delta=np.array([r[1] for r in res]),
+        p_u=np.array([p[0] for p in pts]),
+        p_s=np.array([p[1] for p in pts]),
+        depths=np.array(depths),
+    )
+    print(
+        f"{a.cut} N = {a.n}: {a.samples} samples, {time.time() - t:.0f} s", flush=True
+    )
+
+
+if __name__ == "__main__":
+    main()
