@@ -2055,3 +2055,18 @@ OMP_NUM_THREADS=1 uv run python $R --n 16 --samples 2000 --ratios 1 2 3 4   # N 
 OMP_NUM_THREADS=1 uv run python $R --start plus --n 32 --samples 600 --ratios 1 2 3 4
 uv run python experiments/cluster_spt/analyse.py
 ```
+
+## `symmetric_cluster/` — three phases of the symmetric cluster circuit (#448)
+
+Lavasani–Alavirad–Barkeshli circuit (random symmetric three-qubit Cliffords
+`p_u`, `X_i` measurements `p_s`, cluster measurements `p_t`), edge probe
+`I_2(L:R)` and bulk probe `Delta`. Three calibration cuts (`N` up to 128) and
+the triangle (`N` = 32, 64). The edge probe recovers the paper's critical
+points (0.355, 0.663, 0.102). See `symmetric_cluster/README.md`.
+
+```bash
+R=experiments/symmetric_cluster/run.py
+for cut in ps0 pt0 pu03; do OMP_NUM_THREADS=1 uv run python $R --cut $cut --n 32 --samples 600; done
+OMP_NUM_THREADS=1 uv run python $R --cut grid --n 64 --samples 200 --ratios 2
+uv run python experiments/symmetric_cluster/analyse.py
+```
