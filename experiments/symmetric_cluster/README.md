@@ -76,6 +76,16 @@ recovers the paper's critical points on all three cuts: the peak of
   stays at 0.03 for every `N`), then steps to 2 bits. Collapse of the step:
   `p_c = 0.3506 ± 0.0078`, `nu = 1.42 ± 0.23`; linear interpolation of the
   paper's values at `p_u = 0.2` and `0.4` gives `≈ 0.366`.
+- **Scores and gains** (`figures/scores_gains.png`). One-shot scores at
+  `T = 2N`, edge `R^2_LR ∝ E[W_LR] / 15` and bulk `R^2 ∝ E[2^{-Delta}]`
+  (#407, #438), and depth gains `G` between `2N` and `4N`. On `p_t = 0` both
+  scores cross at `p_u ≈ 0.663`, the paper's value; both `G` peak on the
+  volume-law side (0.675 at `N = 128`). On `p_s = 0` all four peak at
+  0.35–0.375 (0.35 at `N = 128`); the bulk score tends to `1/4 = 2^{-2}` on
+  the SPT side (two unread edge bits). On `p_u = 0.3` at `N = 128`, a peak
+  near `p_s ≈ 0.10–0.12` and a dip over the volume-law window; at smaller `N`
+  `G` is a plateau. Not collapsed (peaks still drifting, 100 circuits at
+  `N = 128`).
 - **Caveats.** The `p_u = 0.3` volume-law phase is weak at these sizes
   (`Delta / N ≈ 0.03`). The peak only separates from the step at
   `N >= 64`. 100 circuits per point at `N = 128`.
@@ -108,6 +118,12 @@ paper value with `nu = 4/3`. `pt0_delta_collapse.png`: same for `Delta`.
 
 `pu03_i2_collapse.png`. `I_2(L:R)` on `p_u = 0.3`; collapse on
 `0.25 <= p_s <= 0.5` (volume law → trivial).
+
+![Scores and gains](figures/scores_gains.png)
+
+`scores_gains.png`. Rows: edge `R^2_LR(K = 1)`, bulk `R^2(K = 1)` (`T = 2N`),
+edge `G`, bulk `G` (`4N` minus `2N`); columns: the three cuts; dotted: the
+paper's critical points.
 
 ## Run
 

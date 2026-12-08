@@ -255,6 +255,73 @@ def peaks(curves: dict[int, Curve]) -> dict[int, list[float]]:
     return out
 
 
+def score_gain(d: dict[str, np.ndarray], n: int, what: str):
+    """``R^2(K = 1)`` at ``T = 2N`` or the depth gain ``G`` between 2N and 4N.
+
+    Edge: ``R^2_LR ∝ E[W_LR] / 15``, ``G = E[2^{k_LR - 2}](4N) - (2N)``.
+    Bulk: ``R^2 ∝ E[2^{-Delta}]`` (#407, #438), ``G = E[2^{-Delta}](4N) - (2N)``.
+    """
+    j2, j4 = at_depth(d, n, 2), at_depth(d, n, 4)
+    k = d["k"].astype(float)
+    if what == "r2_edge":
+        return mean_sem((2.0 ** k[:, :, j2, 2] - 1.0) / 15.0)
+    if what == "r2_bulk":
+        return mean_sem(2.0 ** -d["delta"][:, :, j2].astype(float))
+    if what == "g_edge":
+        return mean_sem(2.0 ** (k[:, :, j4, 2] - 2) - 2.0 ** (k[:, :, j2, 2] - 2))
+    dl = d["delta"].astype(float)
+    return mean_sem(2.0 ** -dl[:, :, j4] - 2.0 ** -dl[:, :, j2])
+
+
+def scores_figure(
+    data: dict[str, dict[int, dict[str, np.ndarray]]], out: Path
+) -> dict[str, Any]:
+    """R^2(K = 1) and G, edge and bulk, along the three cuts."""
+    rows = [
+        ("r2_edge", r"edge $R^2_{LR}(K{=}1) \propto E[W_{LR}]/15$, $T = 2N$"),
+        ("r2_bulk", r"bulk $R^2(K{=}1) \propto E[2^{-\Delta}]$, $T = 2N$"),
+        ("g_edge", r"edge $G = E[2^{k_{LR}-2}]_{4N} - E[\cdot]_{2N}$"),
+        ("g_bulk", r"bulk $G = E[2^{-\Delta}]_{4N} - E[\cdot]_{2N}$"),
+    ]
+    fig, axes = plt.subplots(4, 3, figsize=(16, 14), sharey="row")
+    summary: dict[str, Any] = {}
+    for ci, cut in enumerate(("ps0", "pt0", "pu03")):
+        dd = data[cut]
+        if not dd:
+            continue
+        axis = "p_s" if cut == "pu03" else "p_u"
+        cols = blues(len(dd))
+        for ri, (what, label) in enumerate(rows):
+            ax = axes[ri, ci]
+            for col, (n, d) in zip(cols, dd.items(), strict=True):
+                y, e = score_gain(d, n, what)
+                ax.errorbar(d[axis], y, yerr=e, fmt="o-", color=col,
+                            label=f"N = {n}", **STYLE)  # fmt: skip
+                if what.startswith("g_"):
+                    i = int(np.argmax(y))
+                    summary.setdefault(f"{cut}_{what}_max", {})[n] = [
+                        float(d[axis][i]), float(y[i])]  # fmt: skip
+            if ci == 0:
+                ax.set_ylabel(label, fontsize=9.5)
+        axes[0, ci].set_title(CUT_TITLES[cut], fontsize=10.5)
+        axes[-1, ci].set_xlabel(f"${axis}$")
+    for ax, x in zip(axes[:, 0], [0.355] * 4, strict=True):
+        ax.axvline(x, color="k", lw=0.6, ls=":")
+    for ax in axes[:, 1]:
+        ax.axvline(0.663, color="k", lw=0.6, ls=":")
+    for ax in axes[:, 2]:
+        ax.axvline(0.102, color="k", lw=0.6, ls=":")
+        ax.axvline(0.366, color="k", lw=0.6, ls=":")
+    axes[0, 2].legend(fontsize=8)
+    fig.suptitle("Symmetric cluster circuit: one-shot scores $R^2(K = 1)$ and depth "
+                 "gains $G$, edge and bulk (dotted: Lavasani et al.)",
+                 fontsize=12)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / "scores_gains.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return summary
+
+
 def cuts_figure(data: dict[str, dict[int, dict[str, np.ndarray]]], out: Path) -> None:
     fig, axes = plt.subplots(2, 3, figsize=(16, 7.5), sharey="row")
     for col_i, cut in enumerate(("ps0", "pt0", "pu03")):
@@ -410,6 +477,7 @@ def main() -> None:
             fit_window=(0.25, 0.5),
         )
     cuts_figure(data, a.out)
+    summary["gain_maxima"] = scores_figure(data, a.out)
     summary["triangle"] = triangle_figure(data["grid"], a.out)
     summary["samples"] = {c: {n: int(d["k"].shape[0]) for n, d in v.items()}
                           for c, v in data.items()}  # fmt: skip
