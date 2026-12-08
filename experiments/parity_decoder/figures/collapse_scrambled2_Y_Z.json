@@ -1,0 +1,21 @@
+{
+  "quantity": "Y_Z",
+  "variant": "scrambled2",
+  "sizes": [
+    4,
+    6,
+    8,
+    10
+  ],
+  "p_range": [
+    0.05,
+    0.4
+  ],
+  "p_c": 0.15537565177883406,
+  "p_c_err": 0.0315,
+  "nu": 2.1731769235972713,
+  "nu_err": 1.1040987698447804,
+  "Q_min": 1.6661294998675682,
+  "region_touches_edge": true,
+  "region_islands": 1
+}
