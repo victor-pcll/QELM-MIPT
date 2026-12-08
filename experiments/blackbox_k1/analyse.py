@@ -223,7 +223,43 @@ def main() -> None:
             "depth_gain": depth_gain(data, tag, args.out),
         }
         print(f"{tag}: figures written")
+    scaling_all(args.out)
     (args.out / "summary.json").write_text(json.dumps(summary, indent=1))
+
+
+def scaling_all(out: Path) -> None:
+    """Deficit of the one-hot readout of every Haar size on one axis."""
+    files = sorted(out.glob("haar_haar_N*.json"))
+    if not files:
+        return
+    fig, ax = plt.subplots(figsize=(6, 4.3))
+    for path, color in zip(files, ["C0", "C3", "C2", "C1"], strict=False):
+        data = load(path)
+        d, sizes = data["d"], data["sizes"]
+        for p in data["ps"]:
+            b = data["by_p"][p]
+            for ti, mk in ((0, "o"), (1, "s")):
+                ex = b["exact_r2"][:, ti].mean()
+                if ex <= 0:
+                    continue
+                got = b["onehot_r2"][:, :, ti].mean(axis=0)
+                x = sizes / (d * d * 2.0 ** b["collision"][:, ti].mean())
+                ax.plot(
+                    x, 1 - got / ex, marker=mk, ms=3, lw=0.6, color=color, alpha=0.8
+                )
+        ax.plot([], [], color=color, marker="o", label=f"N = {data['n']}")
+    ax.set_xscale("log")
+    ax.axhline(0, color="0.5", lw=0.8)
+    ax.axhline(0.1, color="0.5", lw=0.8, ls=":")
+    ax.set_ylim(-0.3, 1.1)
+    ax.set_xlabel(r"$S / (d^2\, 2^{H_2(m)})$")
+    ax.set_ylabel(r"$1 - R^2_{\rm one-hot} / R^2_{\rm exact}$")
+    ax.legend(frameon=False)
+    ax.set_title("Haar, all p; o: T=2N, s: T=4N", fontsize=10)
+    style_axes(ax)
+    fig.tight_layout()
+    fig.savefig(out / "scaling_haar_all.png", dpi=200)
+    plt.close(fig)
 
 
 if __name__ == "__main__":

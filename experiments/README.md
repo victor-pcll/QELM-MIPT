@@ -2039,3 +2039,20 @@ uv run python experiments/product_encoding/run.py --n 12 --samples 40 \
     --p 0.05 0.10 0.14 0.17 0.20 0.25 0.35 0.50                              # about 1 h
 uv run python experiments/product_encoding/analyse.py
 ```
+
+## `blackbox_k1/` — black-box one-shot training against the exact `R^2(K=1)` (#442)
+
+The QELM readout trained from `S` input states with one shot each (state-prior online
+training of Romancino et al., one-hot record readout; ridge on parities of at most `k`
+record bits; pair estimate), never using `E_m` or `J`, against the exact one-shot
+score and the depth gain `G` of #438. It reaches the exact value only for
+`S ≈ 30-100 x 4^N x 2^{H_2(record)}` (pair estimate: `≈ 20 x 2^{H_2}`), so the check
+is possible at `N = 4` (and `N = 6` at small `p T`). See `blackbox_k1/README.md`.
+
+```bash
+OMP_NUM_THREADS=1 uv run python experiments/blackbox_k1/run.py --n 4 --circuits 12 \
+    --s-max 20 --parity 1 2 --workers 3                       # about 3 h on 4 cores
+OMP_NUM_THREADS=1 uv run python experiments/blackbox_k1/run.py --n 6 \
+    --p 0.08 0.16 0.24 0.32 --circuits 4 --s-min 10 --s-max 19 --parity 1 --records 200
+uv run python experiments/blackbox_k1/analyse.py
+```

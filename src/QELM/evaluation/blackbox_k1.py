@@ -494,24 +494,27 @@ def parity_loo(
     evals, evecs = np.linalg.eigh(features.T @ features)
     rot = evecs.T @ cross  # (F, 2 d^2): Phi^T X in the eigenbasis
     q = rot @ rot.T
-    phi = features @ evecs
-    rx = np.zeros((size, f))
+    base = 1.0 - 1.0 / d
+    weights = [1.0 / np.maximum(evals + lam, 1e-12) for lam in lambdas]
+    total = np.zeros(len(lambdas))
+    interpolating = np.zeros(len(lambdas), dtype=bool)
     for g0 in range(0, size, chunk):
         sl = slice(g0, min(g0 + chunk, size))
-        rx[sl] = state_vectors(psi[sl]) @ rot.T
-    base = 1.0 - 1.0 / d
-    out = []
-    for lam in lambdas:
-        w = 1.0 / np.maximum(evals + lam, 1e-12)
-        pw = phi * w
-        a2 = np.sum((pw @ q) * pw, axis=1)
-        ax = np.sum(pw * rx, axis=1)
-        h = np.sum(pw * phi, axis=1)
-        if np.any(h > 1.0 - 1e-10):  # interpolating fit: no left-out prediction
-            out.append(-np.inf)
-            continue
-        loss = (a2 - 2.0 * ax + base) / (1.0 - h) ** 2
-        out.append(1.0 - float(np.mean(loss)) / base)
+        phi = features[sl] @ evecs
+        rx = state_vectors(psi[sl]) @ rot.T
+        for j, w in enumerate(weights):
+            pw = phi * w
+            h = np.sum(pw * phi, axis=1)
+            if np.any(h > 1.0 - 1e-10):  # interpolating fit: no left-out prediction
+                interpolating[j] = True
+                continue
+            a2 = np.sum((pw @ q) * pw, axis=1)
+            ax = np.sum(pw * rx, axis=1)
+            total[j] += float(np.sum((a2 - 2.0 * ax + base) / (1.0 - h) ** 2))
+    out = [
+        -np.inf if bad else 1.0 - tot / size / base
+        for bad, tot in zip(interpolating, total, strict=True)
+    ]
     return np.array(out)
 
 
