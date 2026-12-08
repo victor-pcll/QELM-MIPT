@@ -65,6 +65,7 @@ commands and every option of the launchers.
 | [`haar_collapse_map/`](haar_collapse_map/README.md) | exact `W(m)` and `Delta` on the periodic Haar brickwork, `N = 4` to 12: crossings, collapse and `(p_c, nu)` quality map | does `Delta` recover the literature Haar `p_c` and `nu` (#348) |
 | [`bipartite_entropy/`](bipartite_entropy/README.md) | entanglement profile `S(l)` and `I3` of the references after the full readout (Clifford `N = 16`-256, Haar backward trajectories `N = 8`-20): crossings, collapse, `(p_c, nu)` quality map, `alpha(p)` | does the bipartite entropy of the effect dictionary give the same `p_c`, `nu` as `Delta` (#358) |
 | [`symmetry_regimes/`](symmetry_regimes/README.md) | QELM on the state, on `M` and on both, and Bayes on `M`, for six gate families (Haar, Clifford, U(1), Z2, dipole, diagonal), four encodings and the Z or X label of `R` | which tasks put the label in the state, which in the record (#311) |
+| [`z2_parity/`](z2_parity/README.md) | global parity of a monitored Z2-symmetric brickwork, exact Bayes decoder that knows `U` vs ridge on `M`, `N = 4` to 16, crossings, collapse, learning time, `I3` of the same circuits | Z2 analogue of charge sharpening: does a decoder that knows the circuit see a transition (#433) |
 | [`charge_variance/`](charge_variance/README.md) | per-trajectory `Var(Q)` from the final U(1) state, linear / two-point / quadratic readouts | can a readout of the state probe charge sharpening (#299) |
 | [`QELM_S/`](QELM_S/README.md) | entanglement entropy and phase label, TFIM vs Floquet / Haar / U(1) | Floquet vs continuous, phase classification (task 1C) |
 | [`diagnostics/`](diagnostics/README.md) | chaos and locality of every reservoir | why a reservoir shows the MIPT or not |
@@ -2047,6 +2048,22 @@ uv run python experiments/reference_bayes/analyse.py --runs RUNS \
 
 `run.py` skips the `(N, p)` files already written, so an interrupted sweep
 resumes where it stopped.
+
+## `z2_parity/` — learnability of the parity in Z2-symmetric circuits (#433)
+
+Global parity `prod_i Z_i` of a monitored brickwork of parity-conserving gates,
+read by the exact Bayes decoder that knows the circuit, and by a ridge on
+`vec(M)`. See `z2_parity/README.md`. Each run writes one JSON per circuit
+(resumable); `analyse.py` writes the figures and `summary.json`.
+
+```bash
+uv run python experiments/z2_parity/run.py --N 4 6 8 10 --seeds 8 --n-traj 1000
+uv run python experiments/z2_parity/run.py --N 12 --seeds 8 --n-traj 500
+uv run python experiments/z2_parity/run.py --N 14 --seeds 8 --n-traj 300   # ~20 min on 4 cores
+uv run python experiments/z2_parity/run.py --N 16 --seeds 6 --n-traj 160   # ~70 min on 4 cores
+uv run python experiments/z2_parity/analyse.py --runs outputs/z2_parity
+```
+
 ## `parity_decoder/` — parity of a basis input with a circuit-aware decoder (#430)
 
 Parity of a uniform basis-state input decoded from `K` records by the exact Bayes
