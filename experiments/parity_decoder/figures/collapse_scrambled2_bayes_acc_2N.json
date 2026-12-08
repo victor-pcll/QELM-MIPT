@@ -1,0 +1,21 @@
+{
+  "quantity": "bayes_acc|2N",
+  "variant": "scrambled2",
+  "sizes": [
+    4,
+    6,
+    8,
+    10
+  ],
+  "p_range": [
+    0.05,
+    0.4
+  ],
+  "p_c": 0.15151348841332418,
+  "p_c_err": 0.014250000000000013,
+  "nu": 0.7489685828579387,
+  "nu_err": 0.18550896557151814,
+  "Q_min": 3.468945673132238,
+  "region_touches_edge": false,
+  "region_islands": 1
+}

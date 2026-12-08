@@ -2039,6 +2039,18 @@ uv run python experiments/z2_parity/run.py --N 12 --seeds 8 --n-traj 500
 uv run python experiments/z2_parity/run.py --N 14 --seeds 8 --n-traj 300   # ~20 min on 4 cores
 uv run python experiments/z2_parity/run.py --N 16 --seeds 6 --n-traj 160   # ~70 min on 4 cores
 uv run python experiments/z2_parity/analyse.py --runs outputs/z2_parity
+## `parity_decoder/` — parity of a basis input with a circuit-aware decoder (#430)
+
+Parity of a uniform basis-state input decoded from `K` records by the exact Bayes
+posterior `prod_k <x|e_{m_k}|x>` (and by the linear decoder of #418 in the `Z`
+subspace), with and without unmeasured scrambling layers before the monitored
+ones; crossings of the Bayes accuracy at `K = 2N`, of the Shannon information of
+one record and of `Y` of the `Z` strings. See `parity_decoder/README.md`.
+
+```bash
+experiments/parity_decoder/run.sh            # about 6 h on 4 cores, resumable
+uv run python experiments/parity_decoder/analyse.py
+uv run python experiments/parity_decoder/collapse.py --quantity "bayes_acc|2N" I1 Y_Z
 ## `pauli_probes/` — isotropic tomography with single-Pauli probes (#435)
 
 The flat-task learnability of `synthetic_tasks/` with the Haar pure inputs replaced
