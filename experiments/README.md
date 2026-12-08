@@ -2025,6 +2025,22 @@ uv run python experiments/synthetic_tasks/analyse.py \
     --born-runs experiments/born_budget/runs
 ```
 
+## `pauli_probes/` — isotropic tomography with single-Pauli probes (#435)
+
+The flat-task learnability of `synthetic_tasks/` with the Haar pure inputs replaced
+by the finite ensemble of mixed states `(I ± P_a) / 2^N` (uniform non-identity Pauli
+string, uniform sign), matched ridge `lambda = (4^N - 1)/K`; Monte Carlo with exact
+Born shots of the probes and the exact formula with `sigma^2 = 1/(4^N - 1)`. See
+`pauli_probes/README.md`.
+
+```bash
+uv run python experiments/pauli_probes/run.py --n 4 --circuits 128 --probes 64
+uv run python experiments/pauli_probes/run.py --n 6 --circuits 24 --probes 32
+uv run python experiments/pauli_probes/run.py --n 8 --circuits 6 --probes 16 \
+    --shots 1 4 16 64                                    # about 1 h on 4 cores
+uv run python experiments/pauli_probes/analyse.py --runs outputs/pauli_probes/runs \
+    --born-runs /path/to/born-budget-407/runs \
+    --moments /path/to/transition-map-416/moments
 ## `product_encoding/` — does a product (angle) encoding see the transition? (#434)
 
 Exact Pauli spectrum of the effect of the #392/#407 Haar circuit (`T = 4N`, no
