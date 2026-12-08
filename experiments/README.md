@@ -2055,3 +2055,19 @@ uv run python experiments/product_encoding/run.py --n 12 --samples 40 \
     --p 0.05 0.10 0.14 0.17 0.20 0.25 0.35 0.50                              # about 1 h
 uv run python experiments/product_encoding/analyse.py
 ```
+
+## `cluster_spt/` — topological (Z2×Z2 cluster) MIPT read from edge inputs (#445)
+
+Measurement-only cluster chain (open, `X_i` with probability `p`, otherwise
+`Z_{i-1} X_i Z_{i+1}`), input on the edge logical qubits, Clifford ranks of the
+effect group on two references. The SPT phase hides the input for times
+exponential in `N`; the trivial phase reads it only jointly (`I_2(L:R) = 2`
+bits). The depth gain `G_edge` collapses at `p_c = 0.5008 ± 0.0039`,
+`nu = 1.40 ± 0.10`. See `cluster_spt/README.md`.
+
+```bash
+R=experiments/cluster_spt/run.py
+OMP_NUM_THREADS=1 uv run python $R --n 16 --samples 2000 --ratios 1 2 3 4   # N up to 128, about 30 min in all
+OMP_NUM_THREADS=1 uv run python $R --start plus --n 32 --samples 600 --ratios 1 2 3 4
+uv run python experiments/cluster_spt/analyse.py
+```
