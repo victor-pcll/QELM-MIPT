@@ -36,18 +36,37 @@ hypothesis under test was that the accuracy follows Sheppard's formula,
    point. In Clifford, `a(T) ~ E[2^{-Delta/2}]`: it is the depth gain of a Rényi-1/2
    version of the purification fraction of #438.
 
-![summary](figures/summary_clifford.png)
+## Report figures
 
-**Summary figure.** Main panel: normalised one-shot advantage
-`pi (2^N + 1) [Acc(K=1) - 1/2] = E sqrt(W(m)) / sqrt(2^N - 1)` against `p` at `T = 4N`,
-Clifford brickwork, `N` = 16, 32, 64, 128 (light to dark blue), averaged over `O`, from
-Clifford samples of `Delta`, with standard errors over circuits. It runs from 0
+PDF, made by `report.py` in the style of the report figures of #422.
+
+![classification, Clifford](figures/classification_clifford.png)
+
+**`figures/classification_clifford.pdf`.** Normalised one-shot advantage
+`Ã = pi (2^N + 1) [Acc(K=1) - 1/2] = E sqrt(W(m)) / sqrt(2^N - 1)` against `p` at `T = 4N`,
+Clifford brickwork, `N` = 16, 32, 64, 128 (light to dark blue), averaged over `O`,
+from `stim` samples of `Delta`, with standard errors over circuits. Ã runs from 0
 (volume law) to 1 (area law, fully purified record). The step sharpens with `N` and
-the curves cross at `p_c` (grey band and dashed line: `p_c ± δp_c` from the collapse).
-Inset: collapse of `G_acc = Ã(4N) - Ã(2N)` against `(p - p_c) N^{1/nu}` at the optimum,
-`p_c = 0.1598 ± 0.0009`, `nu = 1.39 ± 0.02` (`Q_min = 2.2`; full analysis in Figure 3).
-The raw accuracy is not plotted: `Acc - 1/2 <= 1 / (pi (2^N + 1))` is below `5·10^-6`
-at `N = 16`. `analyse.py` (`summary_figure`, #451); vector version `figures/summary_clifford.pdf`.
+the curves cross at `p_c` (grey band and dashed line: `p_c ± δp_c`). Inset: collapse
+of `G_acc = Ã(4N) - Ã(2N)` against `(p - p_c) N^{1/nu}` at the optimum,
+`p_c = 0.1598(9)`, `nu = 1.391(22)`, `Q_min = 2.2` (full analysis in Figure 3). The raw
+accuracy is not plotted: `Acc - 1/2 <= 1 / (pi (2^N + 1))` is below `5·10^-6` at
+`N = 16`.
+
+![classification, Haar](figures/classification_haar.png)
+
+**`figures/classification_haar.pdf`.** Same observable for the Haar brickwork,
+`N` = 4 to 12, from the Born samples of `Delta_2` of the no-readout runs (#378:
+8 000, 8 000, 6 000, 6 000, 300 trajectories per `p` for `N` = 4 to 12), with
+`W(m) = 2^{N - Delta_2(m)} - 1` per record. The `E sqrt(W)` formula was checked
+against the exact accuracy for Haar gates at `N` = 4-8 (Figure 2). The curves cross
+near `p_c`. Inset: collapse of `Ã(4N)` itself, fitted on `N` = 6-12 and `p` in
+0.12-0.22 as for `R^2(K=1)` in #422 (`N = 4` does not cross the larger sizes and is
+not fitted): `p_c = 0.1686(18)`, `nu = 1.61(12)`, `Q_min = 1.2`. These agree with the
+`Delta_2` collapse of the same circuit (0.1705(30), 1.59(14)). At these sizes the
+depth gain `G_acc` does not pin `p_c` well. Its peak is broad, the `p` grid starts at
+0.10, and its collapse gives 0.182(9), 1.5(3) (`classification_report.json`). The
+Haar figure therefore uses the crossing of Ã.
 
 ## Experiment overview
 

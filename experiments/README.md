@@ -2145,4 +2145,7 @@ for spec in 16:4000 32:2000 64:1000 128:300; do                              # 3
       --ratios 2 4 --workers 2 --out outputs/sign_classification/stim
 done
 uv run python experiments/sign_classification/analyse.py
+# report figures (PDF): Clifford N = 16-128, Haar N = 4-12 from the Delta_2 samples of #378
+uv run python experiments/sign_classification/report.py \
+    --haar-runs /mnt/project-files/pc-nu-no-readout/runs
 ```

@@ -8,9 +8,8 @@ Inputs (``outputs/sign_classification`` by default):
   ``Delta(4N)`` from ``experiments/depth_gain/run.py --ratios 2 4``.
 
 Outputs in ``figures/``: ``sheppard_<gate>.png`` (step 1),
-``gacc_collapse_clifford.png`` (step 2), ``gacc_scale_clifford.png``,
-``summary_clifford.png`` and ``.pdf`` (one figure, N = 16-128: normalised
-accuracy, collapse inset) and ``summary.json``.
+``gacc_collapse_clifford.png`` (step 2), ``gacc_scale_clifford.png`` and
+``summary.json``. The report figures (PDF) are made by ``report.py``.
 
     uv run python experiments/sign_classification/analyse.py
 """
@@ -387,69 +386,6 @@ def scale_figure(st: dict[str, dict[int, Curve]], path: Path) -> None:
     plt.close(fig)
 
 
-def summary_figure(
-    folder: Path,
-    gacc: dict[int, Curve],
-    res: dict[str, Any],
-    path: Path,
-    i_t: int = 1,
-) -> None:
-    """One clean figure: normalised accuracy for ``N`` = 16-128, collapse inset.
-
-    Main panel: ``A = pi (2^N + 1) (Acc - 1/2) = E sqrt(W) / sqrt(2^N - 1)`` at
-    ``T = 4N`` (``i_t = 1``), the ``O``-averaged exact value from Clifford
-    samples of ``Delta``. Inset: collapse of ``G_acc = A(4N) - A(2N)``.
-    """
-    label_t = ("2N", "4N")[i_t]
-    files = sorted(folder.glob("depth_gain_N*.npz"), key=lambda f: int(f.stem[12:]))
-    curves = {}
-    for f in files:
-        z = np.load(f)
-        n = int(json.loads(str(z["config"]))["n"])
-        a = sc.clifford_advantage(z["delta"].astype(float), n)[..., i_t]
-        curves[n] = (z["p"], a.mean(axis=0), a.std(axis=0, ddof=1) / np.sqrt(len(a)))
-    sizes = sorted(curves)
-    cols = dict(zip(sizes, blues(len(sizes)), strict=True))
-    pc, dpc, nu, dnu = res["p_c"], res["p_c_err"], res["nu"], res["nu_err"]
-    fig, ax = plt.subplots(figsize=(6.4, 4.6))
-    for n in sizes:
-        p, y, e = curves[n]
-        ax.errorbar(p, y, e, fmt="o-", color=cols[n], label=f"N = {n}", **STYLE)
-    ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
-    ax.axvline(pc, color="0.35", lw=0.8, ls="--")
-    ax.set_xlim(0.05, 0.33)
-    ax.set_ylim(-0.03, 1.05)
-    ax.set_xlabel("$p$")
-    ax.set_ylabel(r"$\pi(2^N+1)\,[\mathrm{Acc}(K=1) - 1/2]$")
-    ax.set_title(
-        f"One-shot sign classification, Clifford brickwork, T = {label_t}",
-        fontsize=11,
-    )
-    ax.legend(fontsize=8.5, frameon=False, loc="upper left")
-    ins = ax.inset_axes([0.55, 0.13, 0.42, 0.42])
-    for n in sizes:
-        p, y, e = gacc[n]
-        ins.errorbar((p - pc) * n ** (1 / nu), y, e, fmt="o-", color=cols[n],
-                     ms=2.2, lw=0.7, elinewidth=0.6, capsize=0)  # fmt: skip
-    ins.axvline(0, color="0.35", lw=0.7, ls="--")
-    ins.set_xlim(-2.0, 2.0)
-    ins.set_xlabel(r"$(p - p_c)\,N^{1/\nu}$", fontsize=8, labelpad=1)
-    ins.set_ylabel(r"$G_\mathrm{acc}$", fontsize=8, labelpad=1)
-    ins.tick_params(labelsize=7)
-    ins.text(
-        0.04,
-        0.95,
-        rf"$p_c$ = {pc:.4f} ± {dpc:.4f}" "\n" rf"$\nu$ = {nu:.2f} ± {dnu:.2f}",
-        transform=ins.transAxes,
-        fontsize=7,
-        va="top",
-    )
-    fig.tight_layout()
-    fig.savefig(path, dpi=200, bbox_inches="tight")
-    fig.savefig(path.with_suffix(".pdf"), bbox_inches="tight")  # vector, for the report
-    plt.close(fig)
-
-
 def _jsonable(x: Any) -> Any:
     if isinstance(x, dict):
         return {
@@ -491,12 +427,6 @@ def main() -> None:
         res = {k: fss(st[k], rng) for k in ("acc", "sheppard", "r2")}
         collapse_figure(st["acc"], res["acc"], args.out / "gacc_collapse_clifford.png")
         scale_figure(st, args.out / "gacc_scale_clifford.png")
-        summary_figure(
-            args.data / "stim",
-            st["acc"],
-            res["acc"],
-            args.out / "summary_clifford.png",
-        )
         summary["step2"] = res
         summary["step2"]["curves"] = st
     (args.out / "summary.json").write_text(
