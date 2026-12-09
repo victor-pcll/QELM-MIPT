@@ -243,29 +243,39 @@ def main(argv: list[str] | None = None) -> None:
                         str(p): tail(n, s, prior) for p, s in sorted(per_p.items())
                     }
                     for n, per_p in sorted(by_n.items())
+                    if model == "haar" or clifford_reliable(n, per_p, prior)
                 }
                 for prior in U
             }
-        # spread of Y over the fixed V draws, against the statistical error
-        fixed = [t for t in tags if t.startswith("fixed")]
+        # tail ratio Y_V / Y_2design of each V (fresh and each fixed draw): the
+        # circuits are the same for every V, so the ratio isolates the V
         spread: dict[str, Any] = {}
-        for task in ("sphere_iid", "sphere_flat"):
-            spread[task] = {}
-            if len(fixed) < 2:
-                continue
-            for n in sorted(curves[fixed[0]][task]):
-                rows = [curves[t][task][n] for t in fixed if n in curves[t][task]]
-                if len(rows) < 2:
+        v_tags = [t for t in tags if t != "none"]
+        for prior in U:
+            spread[prior] = {}
+            for n in sorted({int(k) for t in v_tags for k in res[t]["tail"][prior]}):
+                if model == "clifford" and not clifford_reliable(
+                    n,
+                    data[(model, v_tags[0], 0 if v_tags[0] == "none" else -1)][n],
+                    prior,
+                ):
                     continue
-                y = np.array([r[1] for r in rows])
-                e = np.array([r[2] for r in rows])
-                w = 1 / e**2
-                mean = (w * y).sum(axis=0) / w.sum(axis=0)
-                chi2 = (((y - mean) / e) ** 2).sum(axis=0)
-                spread[task][str(n)] = {
-                    "p": rows[0][0].tolist(),
-                    "chi2_per_dof": (chi2 / (len(rows) - 1)).tolist(),
-                    "rel_spread": (y.std(axis=0, ddof=1) / mean).tolist(),
+                per_v = {
+                    t: res[t]["tail"][prior][str(n)]
+                    for t in v_tags
+                    if str(n) in res[t]["tail"][prior]
+                }
+                # p >= 0.10: below, the records are very mixed and the
+                # estimate of t_u is dominated by rare purified records
+                keep = [k for k in next(iter(per_v.values())) if float(k) >= 0.10]
+                r = np.array([[d[k][0] for k in keep] for d in per_v.values()])
+                e = np.array([[d[k][1] for k in keep] for d in per_v.values()])
+                spread[prior][str(n)] = {
+                    "tags": list(per_v),
+                    "mean_abs_dev": float(np.nanmean(np.abs(r - 1))),
+                    "max_abs_dev": float(np.nanmax(np.abs(r - 1))),
+                    "max_pull": float(np.nanmax(np.abs(r - 1) / e)),
+                    "median_err": float(np.nanmedian(e)),
                 }
         res["fixed_v_spread"] = spread
         summary[model] = res
@@ -284,16 +294,20 @@ def _figure(
 ) -> None:
     p_c = P_C[model]
     fixed = sorted(t for t in curves if t.startswith("fixed"))
+    # Haar: iid target (exact for every N); Clifford: flat target (the iid
+    # one is only exact at N = 16, see clifford_reliable)
+    prior = "iid" if model == "haar" else "flat"
+    main = f"sphere_{prior}"
     fig, axes = plt.subplots(2, 3, figsize=(14, 8.2))
     ax = axes.ravel()
     if "none" in curves:
-        _panel(ax[0], curves["none"]["sphere_iid"],
-               "(a) uniform Bloch, iid target, no V (#434)", p_c, True)  # fmt: skip
+        _panel(ax[0], curves["none"][main],
+               f"(a) uniform Bloch, {prior}, no V (#434)", p_c, True)  # fmt: skip
     if "fresh" in curves:
-        _panel(ax[1], curves["fresh"]["sphere_iid"],
+        _panel(ax[1], curves["fresh"][main],
                "(b) + fresh V per circuit (2N half-layers)", p_c, True)  # fmt: skip
     if fixed:
-        _panel(ax[2], curves[fixed[0]]["sphere_iid"],
+        _panel(ax[2], curves[fixed[0]][main],
                f"(c) + one fixed V ({fixed[0]})", p_c, True)  # fmt: skip
     if "fresh" in curves:
         _panel(
@@ -312,7 +326,7 @@ def _figure(
         if tag not in res:
             continue
         for n in sizes:
-            tl = res[tag]["tail"]["iid"].get(str(n))
+            tl = res[tag]["tail"][prior].get(str(n))
             if not tl:
                 continue
             p = np.array([float(k) for k in tl])
@@ -325,7 +339,7 @@ def _figure(
     ax[4].axvline(p_c, color="0.6", ls="--", lw=1)
     ax[4].set_yscale("log")
     ax[4].set_xlabel("p")
-    ax[4].set_ylabel("tail ratio t_u / t_u^design (u = 1/9)")
+    ax[4].set_ylabel(f"tail ratio t_u / t_u^design ({prior})")
     ax[4].set_title("(e) solid: fresh V, dotted: fixed V, dashed: no V", fontsize=9)
     ax[4].legend(fontsize=7)
     # (f) depth sweep (Haar) or raw R^2 (Clifford)
@@ -356,9 +370,8 @@ def _figure(
         ax[5].set_ylabel("tail ratio (u = 1/9)")
         ax[5].set_title("(f) N = 8: convergence to the 2-design value", fontsize=9)
         ax[5].legend(fontsize=7)
-    elif "fresh" in curves:
-        c = curves["fresh"]["sphere_flat"]
-        _panel(ax[5], c, "(f) uniform Bloch, flat target, fresh V", p_c, True)
+    else:
+        _raw_panel(ax[5], model, curves, main)
     fig.suptitle(
         f"{model.capitalize()} monitored circuit, T = 4N: product encoding + "
         "unmonitored pre-scrambling V (#453)"
@@ -366,6 +379,33 @@ def _figure(
     fig.tight_layout()
     fig.savefig(out / f"{model}.png", dpi=150)
     plt.close(fig)
+
+
+def _raw_panel(
+    ax: Any, model: str, curves: dict[str, dict[str, dict[int, Curve]]], task: str
+) -> None:
+    """Raw one-shot R^2 = Y R^2_pure near p_c, against N, with and without V."""
+    encoding, prior = task.split("_")
+    p0 = 0.17
+    for tag, style in (("none", "s--"), ("fresh", "o-")):
+        if tag not in curves:
+            continue
+        ns, vals = [], []
+        for n, (p, y, _) in sorted(curves[tag][task].items()):
+            if p0 not in p:
+                continue
+            a = r2_coefficients(n, encoding, prior)
+            ns.append(n)
+            vals.append(
+                y[list(p).index(p0)] * float(a @ haar_pure_reference(n, encoding))
+            )
+        lab = "no V" if tag == "none" else "fresh V (2N)"
+        ax.plot(ns, vals, style, label=lab)
+    ax.set_yscale("log")
+    ax.set_xlabel("N")
+    ax.set_ylabel(f"raw R^2(K=1) at p = {p0}")
+    ax.set_title(f"(f) raw one-shot R^2, uniform Bloch {prior} target", fontsize=9)
+    ax.legend(fontsize=7)
 
 
 def _collapse_figure(curves: dict[str, dict[str, dict[int, Curve]]], out: Path) -> None:

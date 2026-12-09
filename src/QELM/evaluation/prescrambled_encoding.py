@@ -375,8 +375,9 @@ def subset_tail(
     if qs is None:
         q0 = 4 * u / (1 + 3 * u)
         q1 = min(max(q0, 1 - r / (2 * n) + 0.1), 1 - 1 / (2 * n))
-        qs = np.linspace(q0, q1, 6)
-    q_arr = np.asarray(qs, dtype=float)
+        q_arr = np.linspace(q0, q1, 6)
+    else:
+        q_arr = np.asarray(qs, dtype=float)
     # one integer per generator: bit s for X on site s, bit n + s for Z on s
     weights2 = 1 << np.arange(2 * n, dtype=object)
     ints = [int(np.sum(weights2[row])) for row in gens.astype(bool)]
