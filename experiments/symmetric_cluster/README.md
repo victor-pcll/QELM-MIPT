@@ -86,9 +86,27 @@ recovers the paper's critical points on all three cuts: the peak of
   near `p_s ≈ 0.10–0.12` and a dip over the volume-law window; at smaller `N`
   `G` is a plateau. Not collapsed (peaks still drifting, 100 circuits at
   `N = 128`).
+- **Larger sizes, fine windows** (`figures/fine_*.png`, `N` = 64 to 256,
+  steps of 0.01). On `p_t = 0`: `I_2` gives `p_c = 0.6636 ± 0.0022`,
+  `nu = 1.22 ± 0.11`, `Q_min = 1.5`; `Delta` gives `p_c = 0.6629 ± 0.0017`,
+  `nu = 1.15 ± 0.07`, `Q_min = 1.4` (paper `0.663(4)`). `p_c` errors shrink
+  by a factor 2.5; `nu` stays below 4/3, which falls outside the
+  `1.3 Q_min` region for `Delta`. On `p_s = 0` the `I_2` peak sits at
+  0.3526, 0.3520, 0.3529, 0.3501, 0.3518 (bootstrap errors ±0.002) for
+  `N` = 64, 96, 128, 192, 256, with no drift in `1/N` (paper `0.355(3)`);
+  its height falls from 0.76 to 0.60. The bulk score peak sits lower, at
+  0.342 for every `N`. On `p_u = 0.3` the low peak (SPT → volume law) is at
+  0.124, 0.091, 0.095, 0.098, 0.092 (errors 0.009 → 0.003): from `N = 96`
+  on it is stable at `0.094 ± 0.003`, slightly below the paper's
+  `0.102(3)`. The high step (volume law → trivial) collapses with
+  `p_c = 0.3600 ± 0.0027`, `nu = 1.06 ± 0.12`, `Q_min = 1.3`, a bit below the
+  `≈ 0.366` interpolated from the paper.
+- **Triangle at `N = 128`** (`figures/triangle.png`, 150 circuits per point,
+  phases from `N = 64` and 128). The three phases separate with no
+  "SPT" artefacts left on the volume-law / trivial boundary.
 - **Caveats.** The `p_u = 0.3` volume-law phase is weak at these sizes
   (`Delta / N ≈ 0.03`). The peak only separates from the step at
-  `N >= 64`. 100 circuits per point at `N = 128`.
+  `N >= 64`. 80 circuits per point at `N = 256`.
 
 ## Figures
 
@@ -96,7 +114,15 @@ recovers the paper's critical points on all three cuts: the peak of
 
 `triangle.png` (`analyse.py`, #448). Right triangle `p_s` (horizontal),
 `p_u` (vertical), `p_t = 1 - p_u - p_s`. (a) `Delta / N`, (b) `I_2(L:R)` at
-`N = 64`, `T = 2N`; (c) phase from `N = 32` and `64` (rule in Methodology).
+`N = 128`, `T = 2N`; (c) phase from `N = 64` and `128` (rule in Methodology).
+
+![Fine peaks](figures/fine_peaks.png)
+
+`fine_peaks.png`. Peak positions against `1/N` (parabola through the five
+top points, bootstrap errors): `I_2` and bulk `R^2(K = 1)` on `p_s = 0`,
+`I_2` on `p_u = 0.3`; grey band: paper. `fine_cuts.png`: the fine windows.
+`fine_pt0_{i2,delta}_collapse.png`, `fine_pu03_i2_collapse.png`: collapses
+for `N` = 64 to 256.
 
 ![Cuts](figures/cuts.png)
 
@@ -132,6 +158,16 @@ paper's critical points.
         OMP_NUM_THREADS=1 uv run python $R --cut $cut --n 32 --samples 600   # 1.5–3 min
     done   # N = 16 .. 64: about 1 h in all; N = 128, 100 circuits: 13, 10, 26 min
     OMP_NUM_THREADS=1 uv run python $R --cut grid --n 64 --samples 200 --ratios 2   # 20 min
+    # large sizes, fine windows: circuits per point 1000, 600, 300, 120, 80
+    # for N = 64, 96, 128, 192, 256 (N = 256: 18, 26, 75 min for pt0f, ps0f, pu03f)
+    for spec in "64 1000" "96 600" "128 300" "192 120" "256 80"; do
+        set -- $spec
+        for cut in ps0f pt0f pu03f; do
+            OMP_NUM_THREADS=1 uv run python $R --cut $cut --n $1 --samples $2 --ratios 1 2
+        done
+    done
+    OMP_NUM_THREADS=1 uv run python $R --cut grid --n 128 --samples 150 --ratios 2 \
+        --out outputs/symmetric_cluster_grid128   # 1 h 45
     uv run python experiments/symmetric_cluster/analyse.py
 
 (4 cores.) Data in `outputs/symmetric_cluster/` (git-ignored).

@@ -251,6 +251,8 @@ def peaks(curves: dict[int, Curve]) -> dict[int, list[float]]:
         sl = slice(max(i - 2, 0), min(i + 3, len(p)))
         a2, a1, a0 = np.polyfit(p[sl], y[sl], 2)
         pm = float(-a1 / (2 * a2)) if a2 < 0 else float(p[i])
+        if not p[sl].min() <= pm <= p[sl].max():
+            pm = float(p[i])  # vertex outside the fitted points: keep the maximum
         out[n] = [pm, float(np.polyval([a2, a1, a0], pm))]
     return out
 
@@ -481,7 +483,7 @@ def peak_bootstrap(
     win: tuple[float, float] | None,
     n_boot: int = 200,
 ) -> tuple[float, float, float]:
-    """Peak position, its bootstrap error over circuits, and peak height."""
+    """Peak position, its bootstrap error (half 16–84 % range), peak height."""
     p = d[axis].astype(float)
     m = np.ones_like(p, dtype=bool) if win is None else (
         (p >= win[0] - 1e-9) & (p <= win[1] + 1e-9))  # fmt: skip
@@ -501,7 +503,8 @@ def peak_bootstrap(
     rng = np.random.default_rng(n)
     boot = [one(x[rng.integers(len(x), size=len(x))].mean(axis=0))[0]
             for _ in range(n_boot)]  # fmt: skip
-    return pos, float(np.std(boot)), height
+    lo, hi = np.percentile(boot, [16, 84])
+    return pos, float((hi - lo) / 2), height
 
 
 def main() -> None:
