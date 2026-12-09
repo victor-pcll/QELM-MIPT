@@ -9,9 +9,8 @@ Inputs (``outputs/sign_classification`` by default):
 
 Outputs in ``figures/``: ``sheppard_<gate>.png`` (step 1),
 ``gacc_collapse_clifford.png`` (step 2), ``gacc_scale_clifford.png``,
-``summary_clifford.png`` (one figure, N = 16-128: normalised accuracy, collapse
-inset) and
-``summary.json``.
+``summary_clifford.png`` and ``.pdf`` (one figure, N = 16-128: normalised
+accuracy, collapse inset) and ``summary.json``.
 
     uv run python experiments/sign_classification/analyse.py
 """
@@ -447,6 +446,7 @@ def summary_figure(
     )
     fig.tight_layout()
     fig.savefig(path, dpi=200, bbox_inches="tight")
+    fig.savefig(path.with_suffix(".pdf"), bbox_inches="tight")  # vector, for the report
     plt.close(fig)
 
 

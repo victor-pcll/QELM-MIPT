@@ -47,7 +47,7 @@ the curves cross at `p_c` (grey band and dashed line: `p_c ± δp_c` from the co
 Inset: collapse of `G_acc = Ã(4N) - Ã(2N)` against `(p - p_c) N^{1/nu}` at the optimum,
 `p_c = 0.1598 ± 0.0009`, `nu = 1.39 ± 0.02` (`Q_min = 2.2`; full analysis in Figure 3).
 The raw accuracy is not plotted: `Acc - 1/2 <= 1 / (pi (2^N + 1))` is below `5·10^-6`
-at `N = 16`. `analyse.py` (`summary_figure`, #451).
+at `N = 16`. `analyse.py` (`summary_figure`, #451); vector version `figures/summary_clifford.pdf`.
 
 ## Experiment overview
 
