@@ -32,11 +32,11 @@ by the same factor that removed the low-weight bias (`~10^3` at `N = 16`).
 | Gates | Haar model: Haar 2-qubit gates (monitored part and `V`), exact effects. Clifford model: uniform 2-qubit Cliffords, `stim` tableau of the Choi state |
 | System sizes `N` | Haar: 4, 6, 8, 10 (2000, 1000, 600, 200 circuits per `p` for a fresh `V`; 100 for `N = 10` fixed `V` and no `V`). Clifford: 16, 32, 64, 128 (2000, 1000, 600, 400 circuits per `p`) |
 | Control parameter | `p` in {0.05, 0.08, 0.10, 0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.22, 0.25, 0.30, 0.40} |
-| `V` | fresh per circuit (annealed), three fixed draws for all circuits and `p` (quenched; two for... see table), none (`depth = 0`, the #434 setting); depth sweep 0-32 at `N = 8` |
+| `V` | fresh per circuit (annealed); fixed draws used for all circuits and `p` (quenched): three for Clifford and Haar `N <= 8`, one for Haar `N = 10`; none (`depth = 0`, the #434 setting); depth sweep 0-32 half-layers at `N = 8` (fresh) |
 | Inputs | product states `rho(x) = prod_i (I + n_i . sigma) / 2`, `n_i` uniform on the sphere (uniform Bloch) or on the XZ circle (dense angle) |
 | ML task | linear targets on the Bloch monomials, `iid` and `flat` priors (#360, #434); exact one-shot `R^2` |
 | Seeds | `--seed 0`; the monitored circuits use the same seeds for every `V` (paired comparison), and for Haar the seeds of `product_encoding/run.py` |
-| Cost | Clifford: about 2.5 h on 4 cores; Haar: about 2 h on 4 cores |
+| Cost | Clifford: about 2.5 h on 4 cores; Haar: about 2.5 h on 4 cores |
 
 ## Method
 
@@ -128,7 +128,20 @@ purity). Bottom: uniform-Bloch `flat` target with one fixed `V`. Left:
 | fixed `V` #2 | 0.1580 ± 0.0015 | 0.1616 ± 0.0016 | 0.1631 ± 0.0017 | 0.1610 ± 0.0003 | 1.44 ± 0.02 |
 | no `V` | none | none | 0.083 ± 0.010 | no collapse | |
 
-HAAR_SECTION
+| Haar, uniform Bloch `iid` | 4 / 6 | 6 / 8 | 8 / 10 | collapse `p_c` | `nu` |
+| --- | --- | --- | --- | --- | --- |
+| 2-design limit (purity) | 0.149 ± 0.006 | 0.181 ± 0.013 | 0.175 ± 0.019 | 0.160 ± 0.001 | 1.84 ± 0.06 |
+| fresh `V` | 0.149 ± 0.009 | 0.176 ± 0.009 | 0.146 ± 0.016 | 0.161 ± 0.002 | 1.92 ± 0.08 |
+| fixed `V` #0 | 0.144 ± 0.007 | 0.178 ± 0.021 | 0.164 ± 0.014 | 0.154 ± 0.002 | 1.75 ± 0.07 |
+| no `V` | none | none | none | no collapse | |
+
+The Haar crossings are those of the isotropic task at these sizes (#418):
+they scatter by more than their errors, and the small-size collapse gives
+`nu ≈ 1.8-1.9` and `p_c ≈ 0.16`, below `p_c(Delta) = 0.1685`; with `V` the
+product encoding follows them point by point. The XZ (dense angle) encoding
+and the `flat` priors give the same numbers within errors
+(`summary.json`). At `p = 0.17`, `Y` (`iid`, fresh `V`) = 0.757, 0.772,
+0.770, 0.765 for `N = 4` to 10, against 1.26, 2.86, 7.36, 21.9 without `V`.
 
 - **The transition is seen with V.** With any of the four `V`, the Clifford
   curves cross at 0.158, 0.162, 0.163 for the size pairs up to 64 / 128 and
@@ -141,9 +154,11 @@ HAAR_SECTION
   average over `V`: Clifford `flat`, `p >= 0.10`, mean `|ratio - 1|` 0.12 %,
   0.18 %, 0.09 %, 0.07 % for `N = 16, 32, 64, 128` (largest single deviation
   1.9 %, at `N = 128`); Clifford `iid` at `N = 16` (exact) 4 % for a
-  per-point error of 5 %; Haar `iid` 0.8 %, 0.5 %, 0.4 % for `N = 4, 6, 8`
-  (errors 0.7 %, 0.6 %, 0.4 %). The pull of the worst point over all `p` is
-  3-4 for 4 `V` x 11 values of `p`, consistent with noise. The fixed-`V`
+  per-point error of 5 %; Haar `iid` 0.8 %, 0.5 %, 0.4 %, 0.4 % for `N = 4, 6, 8, 10`
+  (errors 0.7 %, 0.6 %, 0.4 %, 0.5 %). The pull of the worst point is 2-4 among
+  4 `V` x 11 values of `p`, consistent with noise (Haar `N = 4`: fixed `V`
+  #0 sits about 1.3 % low at every `p`, a finite-size departure from a
+  2-design that is gone by `N = 6`). The fixed-`V`
   differences are of order `2^-N`-small corrections to a sum over
   exponentially many strings, which self-averages: a single brickwork `V` of
   depth `2N` is enough. Only at `p <= 0.08` (very mixed records, `Y < 10^-2`
@@ -157,14 +172,14 @@ HAAR_SECTION
   excess; `2N` reaches the 2-design value.
 - **Without V** the tail ratio is large and grows exponentially with `N`
   (Clifford `flat` at `p = 0.17`: 9.7, 79, ~4·10^3, ~5·10^6 for `N = 16` to
-  128; Haar `iid`: 1.7, 3.7, 9.6, DEPTH0_N10 for `N = 4` to 10): the
+  128; Haar `iid`: 1.7, 3.7, 9.6, 28 for `N = 4` to 10): the
   low-weight bias of #434, which hides the purity. It has a broad minimum near
   `p_c` (Figure 1e) but `Y` itself never crosses there; the only crossing
   (Clifford 64 / 128 at `p = 0.083 ± 0.010`) is far from `p_c`.
 - **Raw signal.** `V` removes the low-weight bias by spreading the signal over
   all `4^N - 1` directions, so the raw one-shot `R^2` falls to
   `Y R^2_pure`: `R^2_pure = ((4/3)^N - 1) / (4^N - 1) ~ 3^-N` for the `iid`
-  target and `(2^N - 1) / (4^N - 1)^2 ... ~ 4^-N` for `flat`
+  target and `((2^N - 1) / (4^N - 1))^2 ~ 4^-N` for `flat`
   (Figure 1f: `flat`, `p = 0.17`, `3·10^-10` at `N = 16`, `10^-38` at
   `N = 64`). Without `V` it is larger by the tail ratio. Resolving
   `R^2` at `K = 1` needs about `1 / (R^2)^2` test inputs, so the crossing is

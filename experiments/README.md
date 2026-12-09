@@ -2123,3 +2123,32 @@ OMP_NUM_THREADS=1 uv run python experiments/blackbox_k1/run.py --n 6 \
     --p 0.08 0.16 0.24 0.32 --circuits 4 --s-min 10 --s-max 19 --parity 1 --records 200
 uv run python experiments/blackbox_k1/analyse.py
 ```
+
+## `prescrambled_encoding/` — product encoding + unmonitored pre-scrambling `V` (#453)
+
+The uniform-Bloch (or dense-angle) product encoding of #434, followed by `2N`
+unmeasured half-layers `V` before the monitored circuit. With `V` the one-shot
+`R^2` crosses and collapses at the bulk transition (Clifford `N = 16-128`:
+`p_c = 0.1610 ± 0.0003`, `nu = 1.44 ± 0.02`), but it equals the mean record purity
+within 0.1-1 % for each fixed `V`: `V` turns the task into the isotropic one, at a raw
+signal `~3^-N`. See `prescrambled_encoding/README.md`.
+
+```bash
+R="uv run python experiments/prescrambled_encoding/run.py"
+for n in 16 32 64 128; do                                    # about 2.5 h on 4 cores
+  X=""; [ $n = 16 ] && X="--exact-rank 16"
+  $R --model clifford --n $n $X                              # fresh V per circuit
+  for s in 0 1 2; do $R --model clifford --n $n --v fixed --v-seed $s $X; done
+  $R --model clifford --n $n --depth 0 $X                    # no V
+done
+for n in 4 6 8; do                                           # Haar, exact effects
+  $R --model haar --n $n
+  for s in 0 1 2; do $R --model haar --n $n --v fixed --v-seed $s; done
+  $R --model haar --n $n --depth 0
+done
+for d in 1 2 4 8 32; do $R --model haar --n 8 --depth $d --p 0.10 0.17 0.25; done
+$R --model haar --n 10
+$R --model haar --n 10 --v fixed --v-seed 0 --samples 100
+$R --model haar --n 10 --depth 0 --samples 100
+uv run python experiments/prescrambled_encoding/analyse.py
+```
