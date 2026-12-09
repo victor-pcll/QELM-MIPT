@@ -39,17 +39,15 @@ hypothesis under test was that the accuracy follows Sheppard's formula,
 ![summary](figures/summary_clifford.png)
 
 **Summary figure.** Main panel: normalised one-shot advantage
-`Ã = pi (2^N + 1) [Acc(K=1) - 1/2] = E sqrt(W(m)) / sqrt(2^N - 1)` at `T = 4N`, Clifford
-brickwork. `N = 4`: exact accuracy of the LMMSE sign (fixed `O`), Sheppard on
-`R^2(K=1)` (orange dashed), direct experiment with Haar (black diamonds) and stabilizer
-(open triangles) inputs, raw values multiplied by `17 pi`. `N` = 16 to 128: `O`-averaged
-exact value from Clifford samples of `Delta`. Ã runs from 0 (volume law) to 1 (area
-law, fully purified record). The step sharpens with `N`, and at fixed `T / N` the
-curves cross at `p_c` (grey band and dashed line, `p_c ± δp_c` of the inset). Inset:
-collapse of `G_acc = Ã(4N) - Ã(2N)` against `(p - p_c) N^{1/nu}`, `N` = 16 to 128, at the
-optimum `p_c = 0.1598 ± 0.0009`, `nu = 1.39 ± 0.02`, `Q_min = 2.2` (Figure 3). The raw
-accuracy itself is not shown: `Acc - 1/2 <= 1 / (pi (2^N + 1))` falls below `5·10^-6` at
-`N = 16` and to about `10^-39` at `N = 128`. `analyse.py` (`summary_figure`, #451).
+`pi (2^N + 1) [Acc(K=1) - 1/2] = E sqrt(W(m)) / sqrt(2^N - 1)` against `p` at `T = 4N`,
+Clifford brickwork, `N` = 16, 32, 64, 128 (light to dark blue), averaged over `O`, from
+Clifford samples of `Delta`, with standard errors over circuits. It runs from 0
+(volume law) to 1 (area law, fully purified record). The step sharpens with `N` and
+the curves cross at `p_c` (grey band and dashed line: `p_c ± δp_c` from the collapse).
+Inset: collapse of `G_acc = Ã(4N) - Ã(2N)` against `(p - p_c) N^{1/nu}` at the optimum,
+`p_c = 0.1598 ± 0.0009`, `nu = 1.39 ± 0.02` (`Q_min = 2.2`; full analysis in Figure 3).
+The raw accuracy is not plotted: `Acc - 1/2 <= 1 / (pi (2^N + 1))` is below `5·10^-6`
+at `N = 16`. `analyse.py` (`summary_figure`, #451).
 
 ## Experiment overview
 

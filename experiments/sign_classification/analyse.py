@@ -9,7 +9,8 @@ Inputs (``outputs/sign_classification`` by default):
 
 Outputs in ``figures/``: ``sheppard_<gate>.png`` (step 1),
 ``gacc_collapse_clifford.png`` (step 2), ``gacc_scale_clifford.png``,
-``summary_clifford.png`` (one figure: normalised accuracy, collapse inset) and
+``summary_clifford.png`` (one figure, N = 16-128: normalised accuracy, collapse
+inset) and
 ``summary.json``.
 
     uv run python experiments/sign_classification/analyse.py
@@ -389,84 +390,60 @@ def scale_figure(st: dict[str, dict[int, Curve]], path: Path) -> None:
 
 def summary_figure(
     folder: Path,
-    small: dict[str, Any] | None,
-    direct: dict[str, dict],
     gacc: dict[int, Curve],
     res: dict[str, Any],
     path: Path,
     i_t: int = 1,
 ) -> None:
-    """One figure: normalised accuracy ``A(p)`` for all ``N``, collapse in an inset.
+    """One clean figure: normalised accuracy for ``N`` = 16-128, collapse inset.
 
-    ``A = pi (2^N + 1) (Acc - 1/2)`` at ``T = 4N`` (``i_t = 1``): exact LMMSE at
-    ``N = 4`` (fixed ``O``) with Sheppard and the direct experiment, and the
-    ``O``-averaged Clifford value ``E sqrt(W) / sqrt(2^N - 1)`` for ``N >= 16``.
+    Main panel: ``A = pi (2^N + 1) (Acc - 1/2) = E sqrt(W) / sqrt(2^N - 1)`` at
+    ``T = 4N`` (``i_t = 1``), the ``O``-averaged exact value from Clifford
+    samples of ``Delta``. Inset: collapse of ``G_acc = A(4N) - A(2N)``.
     """
     label_t = ("2N", "4N")[i_t]
     files = sorted(folder.glob("depth_gain_N*.npz"), key=lambda f: int(f.stem[12:]))
-    large = {}
+    curves = {}
     for f in files:
         z = np.load(f)
         n = int(json.loads(str(z["config"]))["n"])
         a = sc.clifford_advantage(z["delta"].astype(float), n)[..., i_t]
-        large[n] = (z["p"], a.mean(axis=0), a.std(axis=0, ddof=1) / np.sqrt(len(a)))
-    sizes = ([4] if small is not None else []) + sorted(large)
+        curves[n] = (z["p"], a.mean(axis=0), a.std(axis=0, ddof=1) / np.sqrt(len(a)))
+    sizes = sorted(curves)
     cols = dict(zip(sizes, blues(len(sizes)), strict=True))
-    fig, ax = plt.subplots(figsize=(7.4, 5.0))
-    if small is not None:
-        p = np.array(small["p"])
-        nm = small["norm"]
-        v = small["lmmse"][:, i_t]
-        ax.errorbar(p, (v[:, 0] - 0.5) * nm, v[:, 1] * nm, fmt="o-", color=cols[4],
-                    label="N = 4, exact (LMMSE sign)", **STYLE)  # fmt: skip
-        sh = small["sheppard"][:, i_t, 0]
-        ax.plot(p, (sh - 0.5) * nm, ls="--", color="tab:orange", lw=1.1,
-                label="N = 4, Sheppard on $R^2(K=1)$")  # fmt: skip
-        for name, mk, mfc in (("haar", "D", "k"), ("stabilizer", "^", "white")):
-            if name in direct:
-                dt = direct[name]
-                ax.errorbar(np.array(dt["p"]), (dt["acc"][:, i_t] - 0.5) * nm,
-                            dt["se"][:, i_t] * nm, fmt=mk, color="k", mfc=mfc,
-                            ms=5, capsize=2, lw=0.8, zorder=5,
-                            label="N = 4, direct experiment\n"
-                            f"({name.capitalize()} inputs)",
-                            )  # fmt: skip
-    for n in sorted(large):
-        p, y, e = large[n]
+    pc, dpc, nu, dnu = res["p_c"], res["p_c_err"], res["nu"], res["nu_err"]
+    fig, ax = plt.subplots(figsize=(6.4, 4.6))
+    for n in sizes:
+        p, y, e = curves[n]
         ax.errorbar(p, y, e, fmt="o-", color=cols[n], label=f"N = {n}", **STYLE)
-    pc, dpc = res["p_c"], res["p_c_err"]
     ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
     ax.axvline(pc, color="0.35", lw=0.8, ls="--")
-    ax.set_xlim(0.02, 0.40)
-    ax.set_ylim(-0.02, 1.08)
+    ax.set_xlim(0.05, 0.33)
+    ax.set_ylim(-0.03, 1.05)
     ax.set_xlabel("$p$")
-    ax.set_ylabel(
-        r"$\tilde A = \pi(2^N+1)\,[\mathrm{Acc}(K=1) - 1/2]"
-        r" = E\sqrt{W(m)}\,/\sqrt{2^N-1}$"
-    )
+    ax.set_ylabel(r"$\pi(2^N+1)\,[\mathrm{Acc}(K=1) - 1/2]$")
     ax.set_title(
         f"One-shot sign classification, Clifford brickwork, T = {label_t}",
         fontsize=11,
     )
-    ax.legend(fontsize=8, frameon=False, loc="center left",
-              bbox_to_anchor=(1.01, 0.5), labelspacing=0.8)  # fmt: skip
-    ins = ax.inset_axes([0.56, 0.15, 0.41, 0.36])
-    nu = res["nu"]
-    for n in sorted(gacc):
+    ax.legend(fontsize=8.5, frameon=False, loc="upper left")
+    ins = ax.inset_axes([0.55, 0.13, 0.42, 0.42])
+    for n in sizes:
         p, y, e = gacc[n]
         ins.errorbar((p - pc) * n ** (1 / nu), y, e, fmt="o-", color=cols[n],
                      ms=2.2, lw=0.7, elinewidth=0.6, capsize=0)  # fmt: skip
     ins.axvline(0, color="0.35", lw=0.7, ls="--")
-    ins.set_xlim(-2.5, 2.5)
+    ins.set_xlim(-2.0, 2.0)
     ins.set_xlabel(r"$(p - p_c)\,N^{1/\nu}$", fontsize=8, labelpad=1)
-    ins.set_ylabel(r"$G_\mathrm{acc} = \tilde A(4N) - \tilde A(2N)$", fontsize=8)
+    ins.set_ylabel(r"$G_\mathrm{acc}$", fontsize=8, labelpad=1)
     ins.tick_params(labelsize=7)
-    ins.set_title(
-        rf"collapse, $N$ = 16-128: $p_c$ = {pc:.4f} ± {dpc:.4f},"
-        "\n"
-        rf"$\nu$ = {nu:.2f} ± {res['nu_err']:.2f}, $Q_{{min}}$ = {res['Q_min']:.1f}",
-        fontsize=7.5,
-        pad=2,
+    ins.text(
+        0.04,
+        0.95,
+        rf"$p_c$ = {pc:.4f} ± {dpc:.4f}" "\n" rf"$\nu$ = {nu:.2f} ± {dnu:.2f}",
+        transform=ins.transAxes,
+        fontsize=7,
+        va="top",
     )
     fig.tight_layout()
     fig.savefig(path, dpi=200, bbox_inches="tight")
@@ -516,8 +493,6 @@ def main() -> None:
         scale_figure(st, args.out / "gacc_scale_clifford.png")
         summary_figure(
             args.data / "stim",
-            summary["step1"].get("clifford", {}).get(4),
-            direct,
             st["acc"],
             res["acc"],
             args.out / "summary_clifford.png",
