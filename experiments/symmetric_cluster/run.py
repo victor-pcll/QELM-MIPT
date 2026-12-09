@@ -10,7 +10,8 @@ qubits) and the bulk probe (``Delta``, one reference per site), read at
 
 Cuts (``--cut``): ``ps0`` (``p_s = 0``, ``p_u`` varies), ``pt0``
 (``p_t = 0``), ``pu03`` (``p_u = 0.3``, ``p_s`` varies), ``grid`` (triangle,
-step 0.05).
+step 0.05); ``ps0f``, ``pt0f``, ``pu03f``: the same cuts on fine windows
+(step 0.01) around the transitions, for large ``N``.
 
 Output: ``<out>/<cut>_N<N>.npz`` with ``k`` ``(samples, points, depths, 3)``,
 ``delta`` ``(samples, points, depths)``, ``p_u``, ``p_s``, ``depths``.
@@ -30,7 +31,7 @@ import numpy as np
 
 from QELM.evaluation.symmetric_cluster import bulk_run, draw, edge_run, gate_programs
 
-CUTS = ("ps0", "pt0", "pu03", "grid")
+CUTS = ("ps0", "pt0", "pu03", "grid", "ps0f", "pt0f", "pu03f")
 
 
 def points(cut: str) -> list[tuple[float, float]]:
@@ -41,6 +42,15 @@ def points(cut: str) -> list[tuple[float, float]]:
         return [(round(u, 4), round(1 - u, 4)) for u in np.arange(0.50, 0.8501, 0.025)]
     if cut == "pu03":
         return [(0.3, round(s, 4)) for s in np.arange(0.0, 0.7001, 0.025)]
+    if cut == "ps0f":
+        return [(round(u, 4), 0.0) for u in np.arange(0.30, 0.4201, 0.01)]
+    if cut == "pt0f":
+        return [(round(u, 4), round(1 - u, 4)) for u in np.arange(0.62, 0.7201, 0.01)]
+    if cut == "pu03f":
+        ps = np.concatenate(
+            [np.arange(0.04, 0.1601, 0.01), np.arange(0.30, 0.4201, 0.01)]
+        )
+        return [(0.3, round(s, 4)) for s in ps]
     grid = np.round(np.arange(0.0, 1.0001, 0.05), 4)
     return [(u, s) for u in grid for s in grid if u + s <= 1 + 1e-9]
 

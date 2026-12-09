@@ -322,7 +322,11 @@ def scores_figure(
     return summary
 
 
-def cuts_figure(data: dict[str, dict[int, dict[str, np.ndarray]]], out: Path) -> None:
+def cuts_figure(
+    data: dict[str, dict[int, dict[str, np.ndarray]]],
+    out: Path,
+    name: str = "cuts.png",
+) -> None:
     fig, axes = plt.subplots(2, 3, figsize=(16, 7.5), sharey="row")
     for col_i, cut in enumerate(("ps0", "pt0", "pu03")):
         dd = data[cut]
@@ -343,7 +347,7 @@ def cuts_figure(data: dict[str, dict[int, dict[str, np.ndarray]]], out: Path) ->
     fig.suptitle("Symmetric cluster circuit: bulk and edge probes along three cuts",
                  fontsize=12)  # fmt: skip
     fig.tight_layout()
-    fig.savefig(out / "cuts.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / name, dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -403,13 +407,116 @@ def triangle_figure(
             "i2": i2.tolist(), "phase": phase.tolist()}  # fmt: skip
 
 
+def fine_analysis(
+    data: dict[str, dict[int, dict[str, np.ndarray]]], out: Path, sup: str
+) -> dict[str, Any]:
+    """Fine windows (step 0.01, N = 64 to 256): collapses and peak drift."""
+    res: dict[str, Any] = {}
+    lit_pt0 = ("Lavasani et al. 2021", 0.663, 4 / 3)
+    if len(data.get("pt0f", {})) >= 2:
+        for what, lab in [("i2", r"edge $I_2(L:R)$"), ("delta", r"bulk $\Delta$")]:
+            res[f"pt0f_{what}"] = collapse_figure(
+                curves_of(data["pt0f"], what, "p_u"), "p_u", lab + " at $T = 2N$",
+                lab + r" vs $p_u$, $p_t = 0$ (fine window)",
+                sup + r"$p_t = 0$, fine window, T = 2N", f"fine_pt0_{what}_collapse",
+                out, (0.63, 0.71, 0.5, 3.5), lit_pt0)  # fmt: skip
+    if len(data.get("pu03f", {})) >= 2:
+        i2u = curves_of(data["pu03f"], "i2", "p_s")
+        res["pu03f_i2_high"] = collapse_figure(
+            window(i2u, 0.30, 0.42), "p_s", r"edge $I_2(L:R)$ at $T = 2N$",
+            r"$I_2(L:R)$ vs $p_s$, $p_u = 0.3$ (fine window)",
+            sup + r"$p_u = 0.3$: volume law $\to$ trivial, fine window, T = 2N",
+            "fine_pu03_i2_collapse", out, (0.31, 0.41, 0.5, 3.5),
+            ("Lavasani et al. 2021 (interpolated)", 0.366, 4 / 3))  # fmt: skip
+    # Peak drift: I_2 and bulk R^2 on p_s = 0, I_2 on p_u = 0.3 (low window)
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.6))
+    specs = [
+        ("ps0f", "i2", "p_u", None, 0.355, 0.003, r"$I_2(L:R)$ peak, $p_s = 0$"),
+        ("ps0f", "r2_bulk", "p_u", None, 0.355, 0.003,
+         r"bulk $R^2(K{=}1)$ peak, $p_s = 0$"),
+        ("pu03f", "i2", "p_s", (0.04, 0.16), 0.102, 0.003,
+         r"$I_2(L:R)$ peak, $p_u = 0.3$"),
+    ]  # fmt: skip
+    for ax, (cut, what, axis, win, ref, dref, title) in zip(axes, specs, strict=True):
+        dd = data.get(cut, {})
+        if not dd:
+            continue
+        ns, pm, pe, ph = [], [], [], []
+        for n, d in dd.items():
+            pos, err, height = peak_bootstrap(d, n, what, axis, win)
+            ns.append(n)
+            pm.append(pos)
+            pe.append(err)
+            ph.append(height)
+        ax.errorbar(1 / np.array(ns), pm, yerr=pe, fmt="o-", color=DARK, capsize=2)
+        for n, x, yv in zip(ns, pm, pm, strict=True):
+            ax.annotate(f"N={n}", (1 / n, yv), fontsize=7, xytext=(3, 3),
+                        textcoords="offset points")  # fmt: skip
+        ax.axhspan(ref - dref, ref + dref, color="0.6", alpha=0.4, lw=0,
+                   label=f"Lavasani et al.: {ref}({int(dref * 1000)})")  # fmt: skip
+        ax.set_xlim(left=0)
+        ax.set_xlabel("$1/N$")
+        ax.set_ylabel(f"peak position ${axis}$")
+        ax.set_title(title, fontsize=10.5)
+        ax.legend(fontsize=8)
+        res[f"peak_{cut}_{what}"] = {"N": ns, "position": pm, "error": pe,
+                                     "height": ph}  # fmt: skip
+    fig.suptitle("Peak positions against 1/N (fine windows, parabola through the "
+                 "5 top points)", fontsize=12)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / "fine_peaks.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    cuts_fine = {"ps0": data.get("ps0f", {}), "pt0": data.get("pt0f", {}),
+                 "pu03": data.get("pu03f", {})}  # fmt: skip
+    if all(cuts_fine.values()):
+        cuts_figure(cuts_fine, out, name="fine_cuts.png")
+    return res
+
+
+def peak_bootstrap(
+    d: dict[str, np.ndarray],
+    n: int,
+    what: str,
+    axis: str,
+    win: tuple[float, float] | None,
+    n_boot: int = 200,
+) -> tuple[float, float, float]:
+    """Peak position, its bootstrap error over circuits, and peak height."""
+    p = d[axis].astype(float)
+    m = np.ones_like(p, dtype=bool) if win is None else (
+        (p >= win[0] - 1e-9) & (p <= win[1] + 1e-9))  # fmt: skip
+    j2 = at_depth(d, n, 2)
+    if what == "r2_bulk":
+        x = 2.0 ** -d["delta"][:, :, j2].astype(float)
+    else:
+        k = d["k"][:, :, j2].astype(float)
+        x = k[..., 2] - k[..., 0] - k[..., 1]
+    x = x[:, m]
+    pm = p[m]
+
+    def one(y: np.ndarray) -> tuple[float, float]:
+        return tuple(peaks({n: (pm, y, np.ones_like(y))})[n])  # type: ignore[return-value]
+
+    pos, height = one(x.mean(axis=0))
+    rng = np.random.default_rng(n)
+    boot = [one(x[rng.integers(len(x), size=len(x))].mean(axis=0))[0]
+            for _ in range(n_boot)]  # fmt: skip
+    return pos, float(np.std(boot)), height
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data", type=Path, default=Path("outputs/symmetric_cluster"))
     ap.add_argument("--out", type=Path, default=HERE / "figures")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    data = {c: load(a.data, c) for c in ("ps0", "pt0", "pu03", "grid")}
+    data = {
+        c: load(a.data, c)
+        for c in ("ps0", "pt0", "pu03", "grid", "ps0f", "pt0f", "pu03f")
+    }
+    big = load(a.data.parent / "symmetric_cluster_grid128", "grid")
+    if big:
+        data["grid"] = {**data["grid"], **big}
     sup = "Symmetric cluster circuit (Z2×Z2, open chain), "
     summary: dict[str, Any] = {}
     if data["ps0"]:
@@ -478,6 +585,7 @@ def main() -> None:
         )
     cuts_figure(data, a.out)
     summary["gain_maxima"] = scores_figure(data, a.out)
+    summary["fine"] = fine_analysis(data, a.out, sup)
     summary["triangle"] = triangle_figure(data["grid"], a.out)
     summary["samples"] = {c: {n: int(d["k"].shape[0]) for n, d in v.items()}
                           for c, v in data.items()}  # fmt: skip
