@@ -77,6 +77,8 @@ def observable(d: dict[str, np.ndarray], n: int, what: str, ratio: int = 2):
         return mean_sem(d["delta"][:, :, j])
     if what == "delta_n":
         return mean_sem(d["delta"][:, :, j] / n)
+    if what == "r2_bulk":
+        return mean_sem(2.0 ** -d["delta"][:, :, j].astype(float))
     k = d["k"][:, :, j].astype(float)
     return mean_sem(k[..., 2] - k[..., 0] - k[..., 1])
 
@@ -263,12 +265,13 @@ def score_gain(d: dict[str, np.ndarray], n: int, what: str):
     Edge: ``R^2_LR ∝ E[W_LR] / 15``, ``G = E[2^{k_LR - 2}](4N) - (2N)``.
     Bulk: ``R^2 ∝ E[2^{-Delta}]`` (#407, #438), ``G = E[2^{-Delta}](4N) - (2N)``.
     """
-    j2, j4 = at_depth(d, n, 2), at_depth(d, n, 4)
+    j2 = at_depth(d, n, 2)
     k = d["k"].astype(float)
     if what == "r2_edge":
         return mean_sem((2.0 ** k[:, :, j2, 2] - 1.0) / 15.0)
     if what == "r2_bulk":
         return mean_sem(2.0 ** -d["delta"][:, :, j2].astype(float))
+    j4 = at_depth(d, n, 4)
     if what == "g_edge":
         return mean_sem(2.0 ** (k[:, :, j4, 2] - 2) - 2.0 ** (k[:, :, j2, 2] - 2))
     dl = d["delta"].astype(float)
@@ -409,6 +412,94 @@ def triangle_figure(
             "i2": i2.tolist(), "phase": phase.tolist()}  # fmt: skip
 
 
+def learnability_triangle(
+    grid: dict[int, dict[str, np.ndarray]],
+    grid_g: dict[int, dict[str, np.ndarray]],
+    out: Path,
+) -> dict[str, Any]:
+    """Triangle maps from the learnability scores only, at the largest ``N``.
+
+    ``R^2(K = 1)`` at ``T = 2N``: edge ``R^2_LR ∝ E[W_LR] / 15`` and bulk
+    ``R^2 ∝ E[2^{-Delta}]``. The bulk score has three plateaus: 1 (trivial,
+    nothing hidden), 1/4 (SPT, the two edge bits hidden) and 0 (volume law).
+    Phase: trivial where ``R^2 > 1/2``, volume law where ``R^2 < 1/8``, SPT
+    in between (the geometric midpoints between the plateaus). With 4N runs
+    (``grid_g``) a second figure maps the depth gains ``G`` (2N to 4N).
+    """
+    res: dict[str, Any] = {}
+    if not grid:
+        return res
+    n = max(grid)
+    d = grid[n]
+    ps, pu = d["p_s"], d["p_u"]
+    r2e, _ = score_gain(d, n, "r2_edge")
+    r2b, _ = score_gain(d, n, "r2_bulk")
+    phase = np.where(r2b > 0.5, 2, np.where(r2b < 0.125, 1, 0))
+    res = {"N": n, "p_u": pu.tolist(), "p_s": ps.tolist(),
+           "r2_edge": r2e.tolist(), "r2_bulk": r2b.tolist(),
+           "phase": phase.tolist()}  # fmt: skip
+
+    def panel(
+        ax: Any,
+        x: Any,
+        y: Any,
+        val: Any,
+        cmap: Any,
+        title: str,
+        vmin: float | None = None,
+        vmax: float | None = None,
+    ) -> None:
+        sc = ax.scatter(x, y, c=val, cmap=cmap, s=70, marker="s", vmin=vmin,
+                        vmax=vmax)  # fmt: skip
+        cb = fig.colorbar(sc, ax=ax, shrink=0.8)
+        if "phase" in title:
+            cb.set_ticks([1 / 3, 1, 5 / 3])
+            cb.set_ticklabels(["SPT", "volume law", "trivial"])
+        ax.plot([0, 1, 0, 0], [0, 0, 1, 0], "k-", lw=0.6)
+        ax.set_xlim(-0.04, 1.04)
+        ax.set_ylim(-0.04, 1.04)
+        ax.set_aspect("equal")
+        ax.set_xlabel("$p_s$")
+        ax.set_ylabel("$p_u$")
+        ax.text(0.97, 0.9, "$p_t = 1 - p_u - p_s$", ha="right", fontsize=9)
+        ax.set_title(title, fontsize=10.5)
+
+    fig, axes = plt.subplots(1, 3, figsize=(17, 5.6))
+    panel(axes[0], ps, pu, r2e, "magma",
+          rf"edge $R^2_{{LR}}(K{{=}}1)$ (N = {n}, T = 2N)", 0, 0.2)  # fmt: skip
+    panel(axes[1], ps, pu, r2b, "viridis",
+          rf"bulk $R^2(K{{=}}1)$ (N = {n}, T = 2N)", 0, 1)  # fmt: skip
+    panel(axes[2], ps, pu, phase, plt.get_cmap("Set2", 3),
+          "phase from bulk $R^2$ (> 1/2 trivial, < 1/8 volume law)")  # fmt: skip
+    fig.suptitle("Phase diagram of the symmetric cluster circuit from the "
+                 f"one-shot scores R²(K=1), N = {n}", fontsize=12)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / "triangle_r2.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    if grid_g:
+        ng = max(grid_g)
+        dg = grid_g[ng]
+        ge, _ = score_gain(dg, ng, "g_edge")
+        gb, _ = score_gain(dg, ng, "g_bulk")
+        b4 = mean_sem(2.0 ** -dg["delta"][:, :, at_depth(dg, ng, 4)].astype(float))[0]
+        ph4 = np.where(b4 > 0.5, 2, np.where(b4 < 0.125, 1, 0))
+        res["G"] = {"N": ng, "p_u": dg["p_u"].tolist(), "p_s": dg["p_s"].tolist(),
+                    "g_edge": ge.tolist(), "g_bulk": gb.tolist(),
+                    "phase_4N": ph4.tolist()}  # fmt: skip
+        fig, axes = plt.subplots(1, 3, figsize=(17, 5.6))
+        x, y = dg["p_s"], dg["p_u"]
+        panel(axes[0], x, y, ge, "magma", rf"edge $G$ (N = {ng}, 2N $\to$ 4N)")
+        panel(axes[1], x, y, gb, "magma", rf"bulk $G$ (N = {ng}, 2N $\to$ 4N)")
+        panel(axes[2], x, y, ph4, plt.get_cmap("Set2", 3),
+              "phase from bulk $R^2$ at T = 4N")  # fmt: skip
+        fig.suptitle("Depth gains G of the symmetric cluster circuit, "
+                     f"N = {ng}", fontsize=12)  # fmt: skip
+        fig.tight_layout()
+        fig.savefig(out / "triangle_gain.png", dpi=200, bbox_inches="tight")
+        plt.close(fig)
+    return res
+
+
 def fine_analysis(
     data: dict[str, dict[int, dict[str, np.ndarray]]], out: Path, sup: str
 ) -> dict[str, Any]:
@@ -475,6 +566,167 @@ def fine_analysis(
     return res
 
 
+# Horizontal cuts at fixed p_u: (cut, p_u, step window, low window or None)
+ROW_CUTS = [
+    ("pu01f", 0.1, (0.36, 0.50), None),
+    ("pu02f", 0.2, (0.32, 0.45), (0.10, 0.30)),
+    ("pu04f", 0.4, (0.28, 0.40), None),
+    ("pu05f", 0.5, (0.28, 0.40), None),
+]
+# Lavasani, Alavirad & Barkeshli 2021: (p_s, p_u) of the critical points used here
+PAPER = [(0.0, 0.355), (0.337, 0.663), (0.102, 0.3), (0.5, 0.0)]
+OBS = {
+    "i2": r"edge $I_2(L:R)$",
+    "r2_bulk": r"bulk $R^2(K{=}1)$",
+}
+
+
+def boundaries(
+    data: dict[str, dict[int, dict[str, np.ndarray]]],
+    out: Path,
+    sup: str,
+    what: str = "i2",
+) -> dict[str, Any]:
+    """Phase boundaries with error bars, from every fine cut, on the triangle.
+
+        ``what`` is ``i2`` (edge ``I_2(L:R)``) or ``r2_bulk`` (bulk
+        ``R^2(K = 1) ∝ E[2^{-Delta}]``). Both step up at the transition to the
+        trivial phase (``I_2`` to 2 bits, ``R^2`` to 1): ``p_c`` from the
+        Houdayer-Hartmann collapse of the step. Both peak at the SPT -> volume law
+        transition: position of the peak at the largest ``N``, bootstrap error. At
+        ``p_u = 0.2`` ``I_2`` rises to a plateau instead of a peak: the half-rise
+        point is used there; ``R^2`` has no peak there (a shoulder above 1/4, so
+    no volume law at ``N <= 256``) and gives no point.
+    """
+    lab = OBS[what]
+    res: dict[str, Any] = {}
+    spt_vl: list[tuple[float, float, float, float]] = []  # p_s, p_u, dp_s, dp_u
+    to_triv: list[tuple[float, float, float, float]] = []
+
+    def step(cut: str, axis: str, win: tuple[float, float], title: str) -> Any:
+        r = collapse_figure(
+            window(curves_of(data[cut], what, axis), *win), axis,
+            lab + " at $T = 2N$", lab + rf" vs ${axis}$, {title} (fine window)",
+            sup + rf"{title}, step to the trivial phase, T = 2N",
+            f"bound_{what}_{cut}_collapse", out,
+            (win[0] + 0.01, win[1] - 0.01, 0.5, 3.5))  # fmt: skip
+        res[f"{cut}_step"] = r
+        return r
+
+    def peak(cut: str, axis: str, win: tuple[float, float] | None) -> Any:
+        dd = data[cut]
+        n = max(dd)
+        pos, err, height = peak_bootstrap(dd[n], n, what, axis, win)
+        res[f"{cut}_peak"] = {"N": n, "position": pos, "error": err,
+                              "height": height}  # fmt: skip
+        return pos, err
+
+    for cut, pu, win, low in ROW_CUTS:
+        if len(data.get(cut, {})) < 2:
+            continue
+        r = step(cut, "p_s", win, rf"$p_u = {pu}$")
+        to_triv.append((r["p_c"], pu, r["p_c_err"], 0.0))
+        if low is not None:
+            if what == "i2":
+                rise = {n: half_rise(d, n, low) for n, d in sorted(data[cut].items())}
+                res[f"{cut}_half_rise"] = rise
+                pos, err = rise[max(rise)]
+            else:
+                pos, err = peak(cut, "p_s", low)
+            if low[0] + 0.01 < pos < low[1] - 0.01:  # a maximum on the window edge
+                spt_vl.append((pos, pu, err, 0.0))  # is a shoulder, not a peak
+    if len(data.get("pu03f", {})) >= 2:
+        r = step("pu03f", "p_s", (0.30, 0.42), r"$p_u = 0.3$")
+        to_triv.append((r["p_c"], 0.3, r["p_c_err"], 0.0))
+        pos, err = peak("pu03f", "p_s", (0.04, 0.16))
+        spt_vl.append((pos, 0.3, err, 0.0))
+    if len(data.get("pt0f", {})) >= 2:  # p_s = 1 - p_u: error along the edge
+        r = step("pt0f", "p_u", (0.62, 0.72), r"$p_t = 0$")
+        to_triv.append((1 - r["p_c"], r["p_c"], r["p_c_err"], r["p_c_err"]))
+    if data.get("ps0f"):
+        pos, err = peak("ps0f", "p_u", None)
+        spt_vl.append((0.0, pos, 0.0, err))
+    to_triv.append((0.5, 0.0, 0.0, 0.0))  # p_u = 0: exact, self-dual point
+    spt_vl.sort(key=lambda t: -t[1])
+    to_triv.sort(key=lambda t: -t[1])
+    res["spt_volume"] = spt_vl
+    res["to_trivial"] = to_triv
+    fig, ax = plt.subplots(figsize=(6.8, 6.4))
+    grid = data.get("grid", {})
+    if grid:
+        nmax = max(grid)
+        d = grid[nmax]
+        r2b, _ = score_gain(d, nmax, "r2_bulk")
+        ph = np.where(r2b > 0.5, 2, np.where(r2b < 0.125, 1, 0))
+        cols = np.array(["#cfe3c6", "#f3d3b8", "#d9d9d9"])
+        ax.scatter(d["p_s"], d["p_u"], c=cols[ph], s=95, marker="s", lw=0,
+                   zorder=0)  # fmt: skip
+    ax.plot([0, 1, 0, 0], [0, 0, 1, 0], "k-", lw=0.7)
+    for pts, col, name in [
+        (spt_vl, "#1b7837", "SPT / volume law (peak)"),
+        (to_triv, DARK, r"$\to$ trivial (step, collapse)"),
+    ]:
+        a = np.array(pts)
+        if not len(a):
+            continue
+        ax.plot(a[:, 0], a[:, 1], "-", color=col, lw=1.0)
+        ax.errorbar(a[:, 0], a[:, 1], xerr=a[:, 2], yerr=a[:, 3], fmt="o",
+                    color=col, ms=4.5, capsize=2, label=name)  # fmt: skip
+    pp = np.array(PAPER)
+    ax.plot(pp[:, 0], pp[:, 1], "^", mfc="white", mec="k", ms=6,
+            label="Lavasani et al. 2021")  # fmt: skip
+    ax.text(0.07, 0.15, "SPT", fontsize=12)
+    ax.text(0.06, 0.62, "volume law", fontsize=12)
+    ax.text(0.55, 0.18, "trivial", fontsize=12)
+    ax.text(0.97, 0.92, "$p_t = 1 - p_u - p_s$", ha="right", fontsize=9)
+    ax.set_xlim(-0.03, 1.03)
+    ax.set_ylim(-0.03, 1.03)
+    ax.set_aspect("equal")
+    ax.set_xlabel("$p_s$")
+    ax.set_ylabel("$p_u$")
+    ax.legend(fontsize=8.5, loc="upper right", bbox_to_anchor=(1.0, 0.86))
+    bg = max(grid) if grid else "-"
+    sizes = sorted({n for c in data if c.endswith("f") for n in data[c]})
+    ax.set_title(f"Phase boundaries from {lab} on the fine cuts (T = 2N)\n"
+                 f"N = {sizes[0] if sizes else '-'} to {sizes[-1] if sizes else '-'}"
+                 f"; background: bulk $R^2$ phases at N = {bg}",
+                 fontsize=10)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / f"phase_boundaries_{what}.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return res
+
+
+def half_rise(
+    d: dict[str, np.ndarray], n: int, win: tuple[float, float], n_boot: int = 200
+) -> tuple[float, float]:
+    """``p_s`` where ``I_2`` first reaches half its maximum in ``win``.
+
+    Linear interpolation of the mean curve; error from the bootstrap over
+    circuits (half 16-84 % range).
+    """
+    p = d["p_s"].astype(float)
+    m = (p >= win[0] - 1e-9) & (p <= win[1] + 1e-9)
+    j2 = at_depth(d, n, 2)
+    k = d["k"][:, :, j2].astype(float)
+    x = (k[..., 2] - k[..., 0] - k[..., 1])[:, m]
+    pm = p[m]
+
+    def one(y: np.ndarray) -> float:
+        half = y.max() / 2
+        i = int(np.argmax(y >= half))
+        if i == 0:
+            return float(pm[0])
+        return float(np.interp(half, y[i - 1 : i + 1], pm[i - 1 : i + 1]))
+
+    pos = one(x.mean(axis=0))
+    rng = np.random.default_rng(n)
+    boot = [one(x[rng.integers(len(x), size=len(x))].mean(axis=0))
+            for _ in range(n_boot)]  # fmt: skip
+    lo, hi = np.percentile(boot, [16, 84])
+    return pos, float((hi - lo) / 2)
+
+
 def peak_bootstrap(
     d: dict[str, np.ndarray],
     n: int,
@@ -516,10 +768,12 @@ def main() -> None:
     data = {
         c: load(a.data, c)
         for c in ("ps0", "pt0", "pu03", "grid", "ps0f", "pt0f", "pu03f")
+        + tuple(r[0] for r in ROW_CUTS)
     }
     big = load(a.data.parent / "symmetric_cluster_grid128", "grid")
     if big:
         data["grid"] = {**data["grid"], **big}
+    grid_g = load(a.data.parent / "symmetric_cluster_gridG", "grid")
     sup = "Symmetric cluster circuit (Z2×Z2, open chain), "
     summary: dict[str, Any] = {}
     if data["ps0"]:
@@ -589,11 +843,18 @@ def main() -> None:
     cuts_figure(data, a.out)
     summary["gain_maxima"] = scores_figure(data, a.out)
     summary["fine"] = fine_analysis(data, a.out, sup)
+    summary["boundaries"] = {
+        w: boundaries(data, a.out, sup, w) for w in ("r2_bulk", "i2")
+    }
     summary["triangle"] = triangle_figure(data["grid"], a.out)
+    summary["triangle_learnability"] = learnability_triangle(
+        data["grid"], grid_g, a.out
+    )
     summary["samples"] = {c: {n: int(d["k"].shape[0]) for n, d in v.items()}
                           for c, v in data.items()}  # fmt: skip
     (a.out / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
-    short = {k: v for k, v in summary.items() if k != "triangle"}
+    short = {k: v for k, v in summary.items()
+             if k not in ("triangle", "triangle_learnability")}  # fmt: skip
     print(json.dumps(short, indent=1, default=str))
 
 
