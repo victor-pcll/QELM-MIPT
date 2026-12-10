@@ -2070,3 +2070,26 @@ for cut in ps0 pt0 pu03; do OMP_NUM_THREADS=1 uv run python $R --cut $cut --n 32
 OMP_NUM_THREADS=1 uv run python $R --cut grid --n 64 --samples 200 --ratios 2
 uv run python experiments/symmetric_cluster/analyse.py
 ```
+
+## `cluster_edge_decoder/` — one-shot decoding of the Z2×Z2 edge bit (#459)
+
+Empirical task on the circuit of `symmetric_cluster/`: label `y = P_odd`
+(the edge bit, a conserved charge), input `M_T ∈ {0, ±1}^{T×N}`, 80/20
+split. Ridge on `vec(M_T)` stays at 1/2 everywhere (the bit is a parity of
+`~N/2` outcomes); the linear decoder over GF(2) reaches the Bayes ceiling
+and locates the SPT ↔ trivial transition at `p_c = 0.4977 ± 0.0019`,
+`nu = 1.40 ± 0.10`. See `cluster_edge_decoder/README.md`.
+
+```bash
+R=experiments/cluster_edge_decoder/run.py
+export OMP_NUM_THREADS=1
+for n in 8 16 32; do uv run python $R --cut pu0 --n $n --circuits 40; done
+uv run python $R --cut pu0 --n 64 --circuits 20 --ridge-circuits 3 --shots 6000
+for n in 16 32; do uv run python $R --cut pu0f --n $n --circuits 400 --gf2-circuits 40 --ridge-circuits 0; done
+uv run python $R --cut pu0f --n 64 --circuits 400 --gf2-circuits 20 --ridge-circuits 0 --shots 6000
+uv run python $R --cut pu0f --n 128 --circuits 400 --gf2-circuits 0 --ridge-circuits 0
+for n in 16 32 64 128; do uv run python $R --cut vol --n $n --circuits 200 --gf2-circuits 0 --ridge-circuits 0; done
+uv run python $R --cut grid --n 16 --circuits 100 --gf2-circuits 20 --ridge-circuits 5
+uv run python $R --cut grid --n 32 --circuits 100 --gf2-circuits 10 --ridge-circuits 2
+uv run python experiments/cluster_edge_decoder/analyse.py
+```
