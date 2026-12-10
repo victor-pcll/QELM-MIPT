@@ -113,16 +113,19 @@ recovers the paper's critical points on all three cuts: the peak of
   `G` (2N → 4N) is zero inside every phase and lights up only on the
   critical lines, so it draws the boundaries by itself. On the fine cuts
   (`N` up to 256) the step of the bulk score to 1 collapses at `p_s` =
-  0.337 ± 0.002 (`p_t = 0`), 0.346, 0.349, 0.360, 0.379, 0.417 (±0.001 to
-  0.004) for `p_u` = 0.5, 0.4, 0.3, 0.2, 0.1, ending at the exact point
+  0.337 ± 0.002 (`p_t = 0`), 0.346, 0.350, 0.360, 0.380, 0.416 (±0.001 to
+  0.003) for `p_u` = 0.5, 0.4, 0.3, 0.2, 0.1, ending at the exact point
   `p_s = 1/2`, `p_u = 0`: the boundary to the trivial phase is almost
   vertical near `p_s ≈ 0.34` above `p_u = 0.3`. The bulk score peaks on the
   SPT / volume-law line: `p_u = 0.342 ± 0.001` on `p_s = 0` and
   `p_s = 0.090 ± 0.002` on `p_u = 0.3` at `N = 256`, a bit below the
   paper's 0.355(3) and 0.102(3) (the `I_2` peak sits closer). At
-  `p_u = 0.2` the bulk score stays above 1/4 and has no peak: no volume law
-  is visible there at these sizes. New horizontal fine cuts at `p_u` = 0.1,
-  0.2, 0.4, 0.5 (`run.py --cut pu01f` …) give these points.
+  `p_u = 0.2` the bulk score has only a shoulder above 1/4 up to `N = 128`;
+  a broad peak appears at `N = 192`, `p_s = 0.254 ± 0.017`: the volume-law
+  pocket reaches down there but is barely resolved (the `I_2` half rise is
+  at 0.227 ± 0.003 and still drifts: 0.207, 0.223, 0.227 for `N` = 64, 128,
+  192). New horizontal fine cuts at `p_u` = 0.1, 0.2, 0.4, 0.5 (`run.py
+  --cut pu01f` …, `N` = 64, 128, 192) give these points.
 - **Caveats.** The `p_u = 0.3` volume-law phase is weak at these sizes
   (`Delta / N ≈ 0.03`). The peak only separates from the step at
   `N >= 64`. 80 circuits per point at `N = 256`.
