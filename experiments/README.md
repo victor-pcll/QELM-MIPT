@@ -2123,3 +2123,20 @@ OMP_NUM_THREADS=1 uv run python experiments/blackbox_k1/run.py --n 6 \
     --p 0.08 0.16 0.24 0.32 --circuits 4 --s-min 10 --s-max 19 --parity 1 --records 200
 uv run python experiments/blackbox_k1/analyse.py
 ```
+
+## `amplitude_encoding/` — real against complex amplitude encoding, no pre-scrambling (#455)
+
+Record purity `W(m)` and transpose overlap `Q(m) = 2^N Tr[rho_m rho_m^T] - 1` of the
+#392/#407 circuit (`T = 4N`, no final readout), Haar `N = 4-10` and Clifford
+`N = 16-256`. The complex amplitude encoding reads `E[W] / (2^N - 1)` (the 2-design
+limit of #454) and the real one `(W + Q) / 2`. Answer: both see the bulk transition
+without `V`, with the `(p_c, nu)` of the purity; the missing odd-`Y` strings of the real
+encoding cost only `O(2^-N)`. See `amplitude_encoding/README.md`.
+
+```bash
+for n in 4 6 8; do uv run python experiments/amplitude_encoding/run.py --model haar --n $n; done
+uv run python experiments/amplitude_encoding/run.py --model haar --n 10 --samples 400   # about 40 min on 4 cores
+for n in 16 32 64 128; do uv run python experiments/amplitude_encoding/run.py --model clifford --n $n; done
+uv run python experiments/amplitude_encoding/run.py --model clifford --n 256 --samples 200  # about 20 min
+uv run python experiments/amplitude_encoding/analyse.py
+```
