@@ -104,11 +104,41 @@ recovers the paper's critical points on all three cuts: the peak of
 - **Triangle at `N = 128`** (`figures/triangle.png`, 150 circuits per point,
   phases from `N = 64` and 128). The three phases separate with no
   "SPT" artefacts left on the volume-law / trivial boundary.
+- **Phases and boundaries from learnability only** (`figures/phase_map.png`,
+  `triangle_r2.png`, `triangle_gain.png`, `phase_boundaries_r2_bulk.png`).
+  The bulk score `R^2 ∝ E[2^{-Delta}]` has three plateaus, 1 (trivial),
+  1/4 (SPT: the two edge bits are hidden) and 0 (volume law); the edge score
+  `R^2_LR` is 0.2 in the trivial phase (both charges read) and 0 elsewhere.
+  These two scores label the whole triangle at `N = 128`. The depth gain
+  `G` (2N → 4N) is zero inside every phase and lights up only on the
+  critical lines, so it draws the boundaries by itself. On the fine cuts
+  (`N` up to 256) the step of the bulk score to 1 collapses at `p_s` =
+  0.337 ± 0.002 (`p_t = 0`), 0.346, 0.349, 0.360, 0.379, 0.417 (±0.001 to
+  0.004) for `p_u` = 0.5, 0.4, 0.3, 0.2, 0.1, ending at the exact point
+  `p_s = 1/2`, `p_u = 0`: the boundary to the trivial phase is almost
+  vertical near `p_s ≈ 0.34` above `p_u = 0.3`. The bulk score peaks on the
+  SPT / volume-law line: `p_u = 0.342 ± 0.001` on `p_s = 0` and
+  `p_s = 0.090 ± 0.002` on `p_u = 0.3` at `N = 256`, a bit below the
+  paper's 0.355(3) and 0.102(3) (the `I_2` peak sits closer). At
+  `p_u = 0.2` the bulk score stays above 1/4 and has no peak: no volume law
+  is visible there at these sizes. New horizontal fine cuts at `p_u` = 0.1,
+  0.2, 0.4, 0.5 (`run.py --cut pu01f` …) give these points.
 - **Caveats.** The `p_u = 0.3` volume-law phase is weak at these sizes
   (`Delta / N ≈ 0.03`). The peak only separates from the step at
   `N >= 64`. 80 circuits per point at `N = 256`.
 
 ## Figures
+
+![Phase map](figures/phase_map.png)
+
+`phase_map.png`. Phases and boundaries from learnability objects only.
+Background (`N = 128`, `T = 2N`): trivial where `R^2_LR > 0.1`, volume law
+where bulk `R^2 < 1/8`, SPT otherwise. Red contours: `max(G_edge, G_bulk)`
+= 0.05, 0.15, 0.25 (4N grid). Points: boundaries from the bulk `R^2` on the
+fine cuts (peak: SPT / volume law; collapse of the step: to trivial).
+Triangles: paper. `triangle_r2.png`: the `R^2` maps; `triangle_gain.png`:
+the `G` maps; `phase_boundaries_{r2_bulk,i2}.png`: boundaries from either
+observable; `bound_*_collapse.png`: the collapses behind them.
 
 ![Triangle](figures/triangle.png)
 
@@ -168,6 +198,18 @@ paper's critical points.
     done
     OMP_NUM_THREADS=1 uv run python $R --cut grid --n 128 --samples 150 --ratios 2 \
         --out outputs/symmetric_cluster_grid128   # 1 h 45
+    # horizontal fine cuts and the 4N grid for G (outputs/symmetric_cluster_gridG)
+    for spec in "64 600" "128 240" "192 120" "256 80"; do
+        set -- $spec
+        for cut in pu01f pu04f pu05f pu02f; do
+            OMP_NUM_THREADS=1 uv run python $R --cut $cut --n $1 --samples $2 --ratios 1 2
+        done
+    done
+    OMP_NUM_THREADS=1 uv run python $R --cut grid --n 64 --samples 200 --ratios 2 4 \
+        --out outputs/symmetric_cluster_gridG   # 37 min
+    OMP_NUM_THREADS=1 uv run python $R --cut grid --n 128 --samples 100 --ratios 2 4 \
+        --out outputs/symmetric_cluster_gridG   # about 3 h
     uv run python experiments/symmetric_cluster/analyse.py
 
-(4 cores.) Data in `outputs/symmetric_cluster/` (git-ignored).
+`run.py` saves after every 20 circuits and resumes from the file if it is
+stopped. (4 cores.) Data in `outputs/symmetric_cluster/` (git-ignored).

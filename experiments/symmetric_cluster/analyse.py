@@ -30,6 +30,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.tri as mtri  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.colors import LogNorm  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
@@ -416,6 +417,7 @@ def learnability_triangle(
     grid: dict[int, dict[str, np.ndarray]],
     grid_g: dict[int, dict[str, np.ndarray]],
     out: Path,
+    bounds: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Triangle maps from the learnability scores only, at the largest ``N``.
 
@@ -481,22 +483,101 @@ def learnability_triangle(
         dg = grid_g[ng]
         ge, _ = score_gain(dg, ng, "g_edge")
         gb, _ = score_gain(dg, ng, "g_bulk")
-        b4 = mean_sem(2.0 ** -dg["delta"][:, :, at_depth(dg, ng, 4)].astype(float))[0]
-        ph4 = np.where(b4 > 0.5, 2, np.where(b4 < 0.125, 1, 0))
         res["G"] = {"N": ng, "p_u": dg["p_u"].tolist(), "p_s": dg["p_s"].tolist(),
-                    "g_edge": ge.tolist(), "g_bulk": gb.tolist(),
-                    "phase_4N": ph4.tolist()}  # fmt: skip
+                    "g_edge": ge.tolist(), "g_bulk": gb.tolist()}  # fmt: skip
         fig, axes = plt.subplots(1, 3, figsize=(17, 5.6))
         x, y = dg["p_s"], dg["p_u"]
         panel(axes[0], x, y, ge, "magma", rf"edge $G$ (N = {ng}, 2N $\to$ 4N)")
         panel(axes[1], x, y, gb, "magma", rf"bulk $G$ (N = {ng}, 2N $\to$ 4N)")
-        panel(axes[2], x, y, ph4, plt.get_cmap("Set2", 3),
-              "phase from bulk $R^2$ at T = 4N")  # fmt: skip
+        panel(axes[2], x, y, np.maximum(ge, gb), "magma",
+              r"max(edge, bulk) $G$ with the bulk $R^2$ boundaries")  # fmt: skip
+        for key, col in [("spt_volume", "#5aae61"), ("to_trivial", "#9ecae1")]:
+            a = np.array((bounds or {}).get(key, []))
+            if len(a):
+                axes[2].plot(a[:, 0], a[:, 1], "o-", color=col, ms=3.5, lw=1.2)
         fig.suptitle("Depth gains G of the symmetric cluster circuit, "
                      f"N = {ng}", fontsize=12)  # fmt: skip
         fig.tight_layout()
         fig.savefig(out / "triangle_gain.png", dpi=200, bbox_inches="tight")
         plt.close(fig)
+    return res
+
+
+def phase_map_figure(
+    grid: dict[int, dict[str, np.ndarray]],
+    grid_g: dict[int, dict[str, np.ndarray]],
+    bounds: dict[str, Any],
+    out: Path,
+) -> dict[str, Any]:
+    """One figure, boundaries and phases, from learnability objects only.
+
+    Phases (largest ``N`` of the triangle, ``T = 2N``): trivial where the
+    edge score ``R^2_LR > 0.1`` (half its trivial value 0.2: both edge bits
+    read); otherwise volume law where the bulk score ``R^2 < 1/8`` and SPT
+    where it is finite (1/4 plateau: the bulk is read, the edges are not).
+    Contours: depth gain ``max(G_edge, G_bulk)`` (largest ``N`` of the 4N
+    grid), zero inside every phase, large on the critical lines. Points: the
+    boundaries from the bulk ``R^2`` on the fine cuts.
+    """
+    if not grid:
+        return {}
+    n = max(grid)
+    d = grid[n]
+    ps, pu = d["p_s"], d["p_u"]
+    r2e, _ = score_gain(d, n, "r2_edge")
+    r2b, _ = score_gain(d, n, "r2_bulk")
+    phase = np.where(r2e > 0.1, 2, np.where(r2b < 0.125, 1, 0))
+    fig, ax = plt.subplots(figsize=(7.4, 6.6))
+    cols = np.array(["#c7e9c0", "#fdd0a2", "#d9d9d9"])
+    ax.scatter(ps, pu, c=cols[phase], s=150, marker="s", lw=0, zorder=0)
+    res: dict[str, Any] = {"N": n, "phase": phase.tolist()}
+    handles: list[Any] = [
+        Patch(color=cols[0], label=r"SPT: bulk read, edges hidden"),
+        Patch(color=cols[1], label=r"volume law: bulk $R^2 < 1/8$"),
+        Patch(color=cols[2], label=r"trivial: edges read, $R^2_{LR} > 0.1$"),
+    ]
+    if grid_g:
+        ng = max(grid_g)
+        dg = grid_g[ng]
+        ge, _ = score_gain(dg, ng, "g_edge")
+        gb, _ = score_gain(dg, ng, "g_bulk")
+        g = np.maximum(ge, gb)
+        tri = mtri.Triangulation(dg["p_s"], dg["p_u"])
+        levels = [0.05, 0.15, 0.25]
+        ax.tricontour(tri, g, levels=levels, colors=["#d6604d", "#b2182b", "#67001f"],
+                      linewidths=[0.8, 1.1, 1.4], zorder=2)  # fmt: skip
+        glab = rf"gain $G$ = 0.05, 0.15, 0.25 (N = {ng})"
+        handles.append(Line2D([], [], color="#b2182b", lw=1.1, label=glab))
+        res["G_N"] = ng
+    for key, col, name in [
+        ("spt_volume", "#1b7837", "SPT / volume law (bulk $R^2$ peak)"),
+        ("to_trivial", DARK, r"$\to$ trivial (bulk $R^2$ step, collapse)"),
+    ]:
+        a = np.array(bounds.get(key, []))
+        if not len(a):
+            continue
+        ax.plot(a[:, 0], a[:, 1], "-", color=col, lw=1.0, zorder=3)
+        h = ax.errorbar(a[:, 0], a[:, 1], xerr=a[:, 2], yerr=a[:, 3], fmt="o",
+                        color=col, ms=4.5, capsize=2, zorder=4, label=name)  # fmt: skip
+        handles.append(h)
+    pp = np.array(PAPER)
+    handles.append(ax.plot(pp[:, 0], pp[:, 1], "^", mfc="white", mec="k", ms=6,
+                           zorder=5, label="Lavasani et al. 2021")[0])  # fmt: skip
+    ax.plot([0, 1, 0, 0], [0, 0, 1, 0], "k-", lw=0.7)
+    ax.text(0.97, 0.95, "$p_t = 1 - p_u - p_s$", ha="right", fontsize=9)
+    ax.set_xlim(-0.03, 1.03)
+    ax.set_ylim(-0.03, 1.03)
+    ax.set_aspect("equal")
+    ax.set_xlabel("$p_s$")
+    ax.set_ylabel("$p_u$")
+    ax.legend(handles=handles, fontsize=8, loc="upper right",
+              bbox_to_anchor=(1.0, 0.92), frameon=False)  # fmt: skip
+    ax.set_title("Symmetric cluster circuit: phases and boundaries from "
+                 f"learnability only\nphases: $R^2(K{{=}}1)$ at N = {n}, T = 2N; "
+                 "points: fine cuts, N up to 256", fontsize=10)  # fmt: skip
+    fig.tight_layout()
+    fig.savefig(out / "phase_map.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
     return res
 
 
@@ -848,7 +929,10 @@ def main() -> None:
     }
     summary["triangle"] = triangle_figure(data["grid"], a.out)
     summary["triangle_learnability"] = learnability_triangle(
-        data["grid"], grid_g, a.out
+        data["grid"], grid_g, a.out, summary["boundaries"]["r2_bulk"]
+    )
+    summary["phase_map"] = phase_map_figure(
+        data["grid"], grid_g, summary["boundaries"]["r2_bulk"], a.out
     )
     summary["samples"] = {c: {n: int(d["k"].shape[0]) for n, d in v.items()}
                           for c, v in data.items()}  # fmt: skip

@@ -15,7 +15,8 @@ step 0.05); ``ps0f``, ``pt0f``, ``pu03f``: the same cuts on fine windows
 ``pu04f``, ``pu05f``: fine windows on horizontal cuts at ``p_u`` = 0.1, 0.2,
 0.4, 0.5, to place the phase boundaries across the triangle.
 
-Output: ``<out>/<cut>_N<N>.npz`` with ``k`` ``(samples, points, depths, 3)``,
+Output, saved after every ``--batch`` circuits and resumed from on restart:
+``<out>/<cut>_N<N>.npz`` with ``k`` ``(samples, points, depths, 3)``,
 ``delta`` ``(samples, points, depths)``, ``p_u``, ``p_s``, ``depths``.
 
     OMP_NUM_THREADS=1 uv run python experiments/symmetric_cluster/run.py \
@@ -89,23 +90,36 @@ def main() -> None:
     ap.add_argument("--samples", type=int, default=100)
     ap.add_argument("--ratios", type=int, nargs="+", default=[1, 2, 4])
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--batch", type=int, default=20, help="circuits per save")
     ap.add_argument("--out", type=Path, default=Path("outputs/symmetric_cluster"))
     a = ap.parse_args()
     pts = points(a.cut)
     depths = [r * a.n for r in a.ratios]
     t = time.time()
-    jobs = [(a.n, pts, depths, CUTS.index(a.cut), i) for i in range(a.samples)]
-    with ProcessPoolExecutor(a.workers) as ex:
-        res = list(ex.map(one, *zip(*jobs, strict=True), chunksize=2))
+    path = a.out / f"{a.cut}_N{a.n}.npz"
     a.out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(
-        a.out / f"{a.cut}_N{a.n}.npz",
-        k=np.array([r[0] for r in res]),
-        delta=np.array([r[1] for r in res]),
-        p_u=np.array([p[0] for p in pts]),
-        p_s=np.array([p[1] for p in pts]),
-        depths=np.array(depths),
-    )
+    ks: list[np.ndarray] = []
+    ds: list[np.ndarray] = []
+    if path.exists():  # resume: the file holds the circuits already done
+        old = np.load(path)
+        if list(old["depths"]) == depths and len(old["p_u"]) == len(pts):
+            ks, ds = list(old["k"]), list(old["delta"])
+    cut = CUTS.index(a.cut)
+    with ProcessPoolExecutor(a.workers) as ex:
+        while len(ks) < a.samples:  # save after every batch of circuits
+            idx = range(len(ks), min(len(ks) + a.batch, a.samples))
+            jobs = [(a.n, pts, depths, cut, i) for i in idx]
+            for k, d in ex.map(one, *zip(*jobs, strict=True)):
+                ks.append(k)
+                ds.append(d)
+            np.savez_compressed(
+                path,
+                k=np.array(ks),
+                delta=np.array(ds),
+                p_u=np.array([p[0] for p in pts]),
+                p_s=np.array([p[1] for p in pts]),
+                depths=np.array(depths),
+            )
     print(
         f"{a.cut} N = {a.n}: {a.samples} samples, {time.time() - t:.0f} s", flush=True
     )
