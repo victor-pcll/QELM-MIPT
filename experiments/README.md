@@ -2139,4 +2139,55 @@ uv run python experiments/amplitude_encoding/run.py --model haar --n 10 --sample
 for n in 16 32 64 128; do uv run python experiments/amplitude_encoding/run.py --model clifford --n $n; done
 uv run python experiments/amplitude_encoding/run.py --model clifford --n 256 --samples 200  # about 20 min
 uv run python experiments/amplitude_encoding/analyse.py
+## `prescrambled_encoding/` — product encoding + unmonitored pre-scrambling `V` (#453)
+
+The uniform-Bloch (or dense-angle) product encoding of #434, followed by `2N`
+unmeasured half-layers `V` before the monitored circuit. With `V` the one-shot
+`R^2` crosses and collapses at the bulk transition (Clifford `N = 16-128`:
+`p_c = 0.1610 ± 0.0003`, `nu = 1.44 ± 0.02`), but it equals the mean record purity
+within 0.1-1 % for each fixed `V`: `V` turns the task into the isotropic one, at a raw
+signal `~3^-N`. See `prescrambled_encoding/README.md`.
+
+```bash
+R="uv run python experiments/prescrambled_encoding/run.py"
+for n in 16 32 64 128; do                                    # about 2.5 h on 4 cores
+  X=""; [ $n = 16 ] && X="--exact-rank 16"
+  $R --model clifford --n $n $X                              # fresh V per circuit
+  for s in 0 1 2; do $R --model clifford --n $n --v fixed --v-seed $s $X; done
+  $R --model clifford --n $n --depth 0 $X                    # no V
+done
+for n in 4 6 8; do                                           # Haar, exact effects
+  $R --model haar --n $n
+  for s in 0 1 2; do $R --model haar --n $n --v fixed --v-seed $s; done
+  $R --model haar --n $n --depth 0
+done
+for d in 1 2 4 8 32; do $R --model haar --n 8 --depth $d --p 0.10 0.17 0.25; done
+$R --model haar --n 10
+$R --model haar --n 10 --v fixed --v-seed 0 --samples 100
+$R --model haar --n 10 --depth 0 --samples 100
+uv run python experiments/prescrambled_encoding/analyse.py
+## `sign_classification/` — one-shot sign classification of an isotropic observable (#451)
+
+Binary task `y = sgn <psi|O|psi>`, global 2-design inputs (Haar or stabilizer), one
+shot, sign of the LMMSE prediction. Exact accuracy from the Kraus operator along Born
+records, compared with Sheppard's formula on `R^2(K=1)` and with the direct
+experiment (`N` = 4-8). Then the depth gain of the accuracy, rescaled by
+`pi (2^N + 1)`, from Clifford samples of `Delta` with FSS (`N` = 16-128). See
+`sign_classification/README.md`.
+
+```bash
+R="uv run python experiments/sign_classification/run.py"; export OMP_NUM_THREADS=1
+$R exact --n 4 --circuits 10000; $R exact --n 6 --circuits 4000         # 1 + 4 min
+$R exact --n 4 --gate haar --circuits 10000; $R exact --n 6 --gate haar --circuits 4000
+$R direct --n 4 --inputs haar --circuits 1600 --states 500 --p 0.03 0.09 0.15 0.21 0.3 0.39
+$R direct --n 4 --inputs stabilizer --circuits 1600 --states 500 --p 0.03 0.09 0.15 0.21 0.3 0.39
+$R exact --n 8 --circuits 1200; $R exact --n 8 --gate haar --circuits 800   # 20 + 14 min
+for spec in 16:4000 32:2000 64:1000 128:300; do                              # 3, 5, 10, 17 min
+  uv run python experiments/depth_gain/run.py --n ${spec%%:*} --circuits ${spec##*:} \
+      --ratios 2 4 --workers 2 --out outputs/sign_classification/stim
+done
+uv run python experiments/sign_classification/analyse.py
+# report figures (PDF): Clifford N = 16-128, Haar N = 4-12 from the Delta_2 samples of #378
+uv run python experiments/sign_classification/report.py \
+    --haar-runs /mnt/project-files/pc-nu-no-readout/runs
 ```
