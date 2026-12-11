@@ -1,0 +1,35 @@
+{
+ "N": 256,
+ "map_points": 367,
+ "cut0_circuits": 50,
+ "cut03_circuits": 50,
+ "cut_pu0": {
+  "p_s_max_G_bulk": 0.5,
+  "p_s_max_G_edge": 0.5,
+  "p_s_max_G": 0.5,
+  "phase_changes": [
+   [
+    0.5,
+    "SPT",
+    "trivial"
+   ]
+  ]
+ },
+ "cut_pu0.3": {
+  "p_s_max_G_bulk": 0.36,
+  "p_s_max_G_edge": 0.36,
+  "p_s_max_G": 0.36,
+  "phase_changes": [
+   [
+    0.12,
+    "SPT",
+    "volume law"
+   ],
+   [
+    0.35,
+    "volume law",
+    "trivial"
+   ]
+  ]
+ }
+}

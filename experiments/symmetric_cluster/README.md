@@ -185,6 +185,29 @@ paper value with `nu = 4/3`. `pt0_delta_collapse.png`: same for `Delta`.
 edge `G`, bulk `G` (`4N` minus `2N`); columns: the three cuts; dotted: the
 paper's critical points.
 
+## Precise map at N = 256
+
+`map256.py` (`--n`, default 256) reads `outputs/symmetric_cluster_N256`:
+`grid` (step 0.05, 231 points, 40 circuits), `band` (step 0.025 within 0.05
+of the boundaries, 136 points, 50 circuits), `cut0` and `cut03` (`p_u` = 0
+and 0.3, step 0.01, 50 circuits), all at `T = N` and `2N` (`G` from `N` to
+`2N`). About 6 h, 5 h, 2.7 h and 2.3 h on 4 cores.
+
+- **Scalar Φ.** `Phi = 5 R'_edge - 4 R_bulk` with `R'_edge = 5 R_edge`
+  (1 in the trivial phase): +1 trivial, -1 SPT (`R_bulk = 1/4`), 0 volume
+  law. Equivalently `Phi = R'_edge - 4 D`, `D = R_bulk - R'_edge` being the
+  bulk learnability the edges do not explain.
+- **Cuts.** `p_u = 0`: Φ jumps from -1 to +1 at `p_s = 0.50`, where `G`
+  peaks. `p_u = 0.3`: SPT up to `p_s ≈ 0.1`, volume law (Φ = 0) from 0.12
+  to 0.35, trivial above; `G` peaks at 0.10 and 0.36.
+
+![N = 256 Phi](figures/n256_phi.png)
+
+`n256_phi.png`: Φ on the triangle. `n256_maps_r.png`: `R_bulk`, `R_edge`;
+`n256_maps_g.png`: bulk and edge `G`; `n256_combination.png`: phase weights
+and phase of largest weight with `G` contours; `n256_cuts.png`: `R`, `G`
+and Φ on the two cuts. PDF copies next to each.
+
 ## Run
 
     R=experiments/symmetric_cluster/run.py
@@ -214,6 +237,13 @@ paper's critical points.
     OMP_NUM_THREADS=1 uv run python $R --cut grid --n 128 --samples 100 --ratios 2 4 \
         --out outputs/symmetric_cluster_gridG   # about 3 h
     uv run python experiments/symmetric_cluster/analyse.py
+    # precise map at N = 256 (map256.py)
+    for spec in "cut03 50" "cut0 50" "grid 40" "band 50"; do
+        set -- $spec
+        OMP_NUM_THREADS=1 uv run python $R --cut $1 --n 256 --samples $2 --ratios 1 2 \
+            --out outputs/symmetric_cluster_N256
+    done
+    uv run python experiments/symmetric_cluster/map256.py
 
 `run.py` saves after every 20 circuits and resumes from the file if it is
 stopped. (4 cores.) Data in `outputs/symmetric_cluster/` (git-ignored).
