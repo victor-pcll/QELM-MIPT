@@ -117,6 +117,7 @@ def maps(q: dict[str, np.ndarray], out: Path, n: int, info: str) -> None:
     fig.suptitle(f"One-shot scores at N = {n}, T = 2N ({info})", fontsize=12)
     fig.tight_layout()
     fig.savefig(out / f"n{n}_maps_r.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_maps_r.pdf", bbox_inches="tight")
     plt.close(fig)
     fig, axes = plt.subplots(1, 2, figsize=(12, 5.4))
     gmax = float(np.nanmax([q["g_bulk"].max(), q["g_edge"].max()]))
@@ -125,6 +126,7 @@ def maps(q: dict[str, np.ndarray], out: Path, n: int, info: str) -> None:
     fig.suptitle(f"Depth gains at N = {n} ({info})", fontsize=12)
     fig.tight_layout()
     fig.savefig(out / f"n{n}_maps_g.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_maps_g.pdf", bbox_inches="tight")
     plt.close(fig)
     fig, ax = plt.subplots(figsize=(5.6, 4.6))
     tri = mtri.Triangulation(q["p_s"], q["p_u"])
@@ -159,6 +161,7 @@ def maps(q: dict[str, np.ndarray], out: Path, n: int, info: str) -> None:
                  fontsize=12)  # fmt: skip
     fig.tight_layout()
     fig.savefig(out / f"n{n}_combination.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_combination.pdf", bbox_inches="tight")
     plt.close(fig)
 
 
