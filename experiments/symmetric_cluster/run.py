@@ -13,7 +13,9 @@ Cuts (``--cut``): ``ps0`` (``p_s = 0``, ``p_u`` varies), ``pt0``
 step 0.05); ``ps0f``, ``pt0f``, ``pu03f``: the same cuts on fine windows
 (step 0.01) around the transitions, for large ``N``; ``pu01f``, ``pu02f``,
 ``pu04f``, ``pu05f``: fine windows on horizontal cuts at ``p_u`` = 0.1, 0.2,
-0.4, 0.5, to place the phase boundaries across the triangle.
+0.4, 0.5, to place the phase boundaries across the triangle; ``cut0``,
+``cut03``: full cuts at ``p_u`` = 0 and 0.3, step 0.01; ``band``: the
+step-0.025 points near the phase boundaries, to refine ``grid``.
 
 Output, saved after every ``--batch`` circuits and resumed from on restart:
 ``<out>/<cut>_N<N>.npz`` with ``k`` ``(samples, points, depths, 3)``,
@@ -35,7 +37,25 @@ import numpy as np
 from QELM.evaluation.symmetric_cluster import bulk_run, draw, edge_run, gate_programs
 
 CUTS = ("ps0", "pt0", "pu03", "grid", "ps0f", "pt0f", "pu03f",
-        "pu01f", "pu02f", "pu04f", "pu05f")  # fmt: skip
+        "pu01f", "pu02f", "pu04f", "pu05f", "cut0", "cut03", "band")  # fmt: skip
+
+# Phase boundaries (p_s, p_u) found up to N = 256 (README): the ``band`` cut
+# adds the step-0.025 points within 0.05 of them to the step-0.05 ``grid``.
+SPT_VOLUME = [(0.0, 0.342), (0.090, 0.3), (0.264, 0.2), (0.40, 0.1)]
+TO_TRIVIAL = [(0.337, 0.663), (0.345, 0.5), (0.350, 0.4), (0.360, 0.3),
+              (0.380, 0.2), (0.418, 0.1), (0.5, 0.0)]  # fmt: skip
+
+
+def _dist(p: tuple[float, float], line: list[tuple[float, float]]) -> float:
+    """Distance from ``p`` to a polyline."""
+    out = np.inf
+    q = np.array(p)
+    for a, b in zip(line[:-1], line[1:], strict=True):
+        a_, b_ = np.array(a), np.array(b)
+        t = np.clip(np.dot(q - a_, b_ - a_) / np.dot(b_ - a_, b_ - a_), 0, 1)
+        out = min(out, float(np.linalg.norm(q - a_ - t * (b_ - a_))))
+    return out
+
 
 # Fine windows in ``p_s`` (step 0.01) of the horizontal cuts at fixed ``p_u``,
 # placed on the transitions seen in the ``N = 128`` triangle.
@@ -64,6 +84,21 @@ def points(cut: str) -> list[tuple[float, float]]:
             [np.arange(0.04, 0.1601, 0.01), np.arange(0.30, 0.4201, 0.01)]
         )
         return [(0.3, round(s, 4)) for s in ps]
+    if cut == "cut0":
+        return [(0.0, round(s, 4)) for s in np.arange(0.0, 1.0001, 0.01)]
+    if cut == "cut03":
+        return [(0.3, round(s, 4)) for s in np.arange(0.0, 0.7001, 0.01)]
+    if cut == "band":
+        g = np.round(np.arange(0.0, 1.0001, 0.025), 4)
+        coarse = {round(x, 4) for x in np.arange(0.0, 1.0001, 0.05)}
+        return [
+            (float(u), float(s))
+            for u in g
+            for s in g
+            if u + s <= 1 + 1e-9
+            and not (round(u, 4) in coarse and round(s, 4) in coarse)
+            and min(_dist((s, u), SPT_VOLUME), _dist((s, u), TO_TRIVIAL)) <= 0.05
+        ]
     if cut in ROWS:
         u, lo, hi = ROWS[cut]
         return [(u, round(s, 4)) for s in np.arange(lo, hi + 1e-4, 0.01)]
