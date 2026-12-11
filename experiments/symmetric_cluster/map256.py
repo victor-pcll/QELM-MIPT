@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Precise map of the symmetric cluster circuit at one large size (N = 256).
+"""Precise map of the symmetric cluster circuit at one large size (N = 256 or 512).
 
-Reads ``run.py`` outputs in ``--data`` (default
-``outputs/symmetric_cluster_N256``): ``grid`` (step 0.05), ``band`` (step
-0.025 near the phase boundaries), ``cut0`` and ``cut03`` (``p_u`` = 0 and
+Reads ``run.py`` outputs for size ``--n`` (default 256) in ``--data``
+(default ``outputs/symmetric_cluster_N<n>``): ``grid`` (step 0.05), ``band``
+(step 0.025 near the phase boundaries), ``cut0`` and ``cut03`` (``p_u`` = 0 and
 0.3, step 0.01), all with ``T = N`` and ``2N``. Learnability objects only:
 
 - bulk score ``R_bulk = E[2^{-Delta}]`` and edge score
@@ -23,10 +23,10 @@ Reads ``run.py`` outputs in ``--data`` (default
   (``Phi = R_edge' - 4 D``, ``D = R_bulk - R_edge'``: bulk learnability that
   the edges do not explain, 1/4 in the SPT phase).
 
-Figures (``--out``, default ``figures/``): ``n256_maps_r.png``,
-``n256_maps_g.png``, ``n256_combination.png``, ``n256_phi.{png,pdf}``,
-``n256_cuts.png``, and
-``n256_summary.json``.
+Figures (``--out``, default ``figures/``): ``n<n>_maps_r.png``,
+``n<n>_maps_g.png``, ``n<n>_combination.png``, ``n<n>_phi.{png,pdf}``,
+``n<n>_cuts.png``, and
+``n<n>_summary.json``.
 """
 
 from __future__ import annotations
@@ -51,8 +51,8 @@ PHASES = ("SPT", "volume law", "trivial")
 PAPER = [(0.0, 0.355), (0.337, 0.663), (0.102, 0.3), (0.5, 0.0)]
 
 
-def load(folder: Path, cut: str) -> dict[str, np.ndarray] | None:
-    f = folder / f"{cut}_N256.npz"
+def load(folder: Path, cut: str, n: int) -> dict[str, np.ndarray] | None:
+    f = folder / f"{cut}_N{n}.npz"
     return dict(np.load(f)) if f.exists() else None
 
 
@@ -116,7 +116,7 @@ def maps(q: dict[str, np.ndarray], out: Path, n: int, info: str) -> None:
          "magma", 0, 0.2)  # fmt: skip
     fig.suptitle(f"One-shot scores at N = {n}, T = 2N ({info})", fontsize=12)
     fig.tight_layout()
-    fig.savefig(out / "n256_maps_r.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_maps_r.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
     fig, axes = plt.subplots(1, 2, figsize=(12, 5.4))
     gmax = float(np.nanmax([q["g_bulk"].max(), q["g_edge"].max()]))
@@ -124,7 +124,7 @@ def maps(q: dict[str, np.ndarray], out: Path, n: int, info: str) -> None:
     heat(fig, axes[1], q, "g_edge", r"edge gain $G$ (N $\to$ 2N)", "inferno", 0, gmax)
     fig.suptitle(f"Depth gains at N = {n} ({info})", fontsize=12)
     fig.tight_layout()
-    fig.savefig(out / "n256_maps_g.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_maps_g.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
     fig, ax = plt.subplots(figsize=(5.6, 4.6))
     tri = mtri.Triangulation(q["p_s"], q["p_u"])
@@ -134,8 +134,8 @@ def maps(q: dict[str, np.ndarray], out: Path, n: int, info: str) -> None:
     cb.ax.set_yticklabels(["-1 SPT", "0 volume law", "+1 trivial"])
     frame(ax, rf"$\Phi = 5 R^2_{{edge}} - 4 R^2_{{bulk}}$, N = {n}, T = 2N")
     fig.tight_layout()
-    fig.savefig(out / "n256_phi.png", dpi=200, bbox_inches="tight")
-    fig.savefig(out / "n256_phi.pdf", bbox_inches="tight")
+    fig.savefig(out / f"n{n}_phi.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_phi.pdf", bbox_inches="tight")
     plt.close(fig)
     fig, axes = plt.subplots(1, 2, figsize=(12, 5.4))
     rgb = np.clip(q["w"] @ COLS, 0, 1)
@@ -150,7 +150,7 @@ def maps(q: dict[str, np.ndarray], out: Path, n: int, info: str) -> None:
     pp = np.array(PAPER)
     axes[1].plot(pp[:, 0], pp[:, 1], "^", mfc="white", mec="k", ms=6)
     frame(axes[1], r"phase of largest weight; contours: max $G$ = 0.05, 0.15")
-    handles = [Patch(color=COLS[i], label=PHASES[i]) for i in range(3)]
+    handles: list[Any] = [Patch(color=COLS[i], label=PHASES[i]) for i in range(3)]
     handles.append(plt.Line2D([], [], marker="^", mfc="white", mec="k", ls="none",
                               label="Lavasani et al. 2021"))  # fmt: skip
     fig.legend(handles=handles, loc="center left", bbox_to_anchor=(1.0, 0.5),
@@ -158,7 +158,7 @@ def maps(q: dict[str, np.ndarray], out: Path, n: int, info: str) -> None:
     fig.suptitle(rf"Phases from $R_{{bulk}}$ and $R_{{edge}}$ at N = {n} ({info})",
                  fontsize=12)  # fmt: skip
     fig.tight_layout()
-    fig.savefig(out / "n256_combination.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_combination.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -196,21 +196,25 @@ def cuts(cs: dict[str, dict[str, np.ndarray]], out: Path, n: int) -> None:
     fig.suptitle("Cuts at fixed $p_u$: scores, gains and their combination "
                  "(dashed: Lavasani et al. 2021)", fontsize=12)  # fmt: skip
     fig.tight_layout()
-    fig.savefig(out / "n256_cuts.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_cuts.png", dpi=200, bbox_inches="tight")
+    fig.savefig(out / f"n{n}_cuts.pdf", bbox_inches="tight")
     plt.close(fig)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--data", type=Path, default=Path("outputs/symmetric_cluster_N256"))
+    ap.add_argument("--n", type=int, default=256)
+    ap.add_argument("--data", type=Path, default=None)
     ap.add_argument("--out", type=Path, default=HERE / "figures")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    n = 256
+    n = a.n
+    if a.data is None:
+        a.data = Path(f"outputs/symmetric_cluster_N{n}")
     summary: dict[str, Any] = {"N": n}
     parts, info = [], []
     for cut, label in [("grid", "step 0.05"), ("band", "step 0.025 near boundaries")]:
-        d = load(a.data, cut)
+        d = load(a.data, cut, n)
         if d is not None:
             parts.append(quantities(d, n))
             info.append(f"{label}: {len(d['k'])} circuits")
@@ -220,7 +224,7 @@ def main() -> None:
         summary["map_points"] = int(len(q["p_u"]))
     cs = {}
     for cut, name in [("cut0", "0"), ("cut03", "0.3")]:
-        d = load(a.data, cut)
+        d = load(a.data, cut, n)
         if d is not None:
             cs[name] = quantities(d, n)
             summary[f"{cut}_circuits"] = int(len(d["k"]))
@@ -242,7 +246,7 @@ def main() -> None:
                     if q["phase"][i] != q["phase"][i - 1]
                 ],  # fmt: skip
             }
-    (a.out / "n256_summary.json").write_text(json.dumps(summary, indent=1) + "\n")
+    (a.out / f"n{n}_summary.json").write_text(json.dumps(summary, indent=1) + "\n")
     print(json.dumps(summary, indent=1))
 
 
