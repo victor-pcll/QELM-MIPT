@@ -18,7 +18,7 @@ the ridge ``(J + lambda)^-1 phi / K`` with the matched i.i.d. prior,
     with the crossing line of each pair.
 
     uv run python experiments/r2_transition/figure.py \\
-        --pc-runs /path/to/pc-nu-no-readout/runs \\
+        --i2-runs /path/to/pc-nu-no-readout/i2 \\
         --born-runs /path/to/born-budget-407/runs \\
         --moments /path/to/transition-map-416/moments
     uv run python experiments/r2_transition/figure.py --plot-only
@@ -44,6 +44,7 @@ from matplotlib.colors import TwoSlopeNorm  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
 from QELM.evaluation.finite_size_scaling import Curve, crossings  # noqa: E402
+from QELM.evaluation.homogeneous import N_CIRCUITS, haar_samples  # noqa: E402
 from QELM.evaluation.mincut_graph import periodic_mincut  # noqa: E402
 from QELM.evaluation.synthetic_tasks import (  # noqa: E402
     one_shot_bias_bound,
@@ -65,7 +66,7 @@ SIZES_A = (4, 6, 8, 10, 12)  # stored; the fit uses FIT_SIZES
 FIT_SIZES = (6, 8, 10, 12)
 FIT_WINDOW = (0.12, 0.22)
 K_FAIL = 128  # top of the (p, K) grid, stored in the summary
-MASKS = 4000  # measurement patterns per p for the K = infinity panel
+MASKS = N_CIRCUITS  # measurement patterns per p for the K = infinity panel
 K_BIG = 2**21  # K of panel (b), lambda_12 = 2e-3
 HEAT_SIZES = (6, 8, 10, 12)
 SIZES_B = (4, 6, 8)
@@ -75,7 +76,7 @@ SHOTS = np.unique(
 CUBIC_WINDOW = (0.08, 0.30)  # fit range of the cubic in p (panel c)
 HEAT_P = np.linspace(0.10, 0.24, 141)
 MARK_K = (1, 2, 4, 8, 16, 32, 64)
-DELTA2 = (0.1705, 0.0030, 1.59, 0.14)  # Delta_2, same circuit, N = 8-12 (report)
+DELTA2 = (0.1703, 0.0048, 1.54, 0.19)  # Delta_2, same circuits, N = 8-12 (report)
 DARK = "#08306b"
 MARKERS = {4: "v", 6: "o", 8: "s", 10: "^", 12: "D"}
 STY = {"ms": 2.6, "lw": 0.8, "elinewidth": 0.7, "capsize": 0}
@@ -123,22 +124,16 @@ def window(c: Curve, lo: float, hi: float) -> Curve:
 # ---------------------------------------------------------------------------
 
 
-def one_shot_curves(pc_runs: Path) -> dict[int, Curve]:
-    """``Y(p)`` at ``K = 1`` from the Born samples of ``Delta_2`` (T = 4N)."""
+def one_shot_curves(i2_runs: Path) -> dict[int, Curve]:
+    """``Y(p)`` at ``K = 1`` from the Born samples of ``Delta_2`` (T = 4N).
+
+    Homogeneous set of the report (#461): exactly ``N_CIRCUITS`` circuits on
+    the same 13 values of ``p`` at every ``N`` (``pc-nu-no-readout/i2``).
+    """
     out: dict[int, Curve] = {}
-    for n in SIZES_A:
-        run = json.loads((pc_runs / f"haar_N{n}.json").read_text())
-        p, y, e = [], [], []
-        for row in run["per_p"]:
-            if "samples_delta_T4N" not in row:
-                continue
-            delta = np.array(row["samples_delta_T4N"], dtype=float)
-            mean, err = one_shot_y(2.0 ** (n - delta) - 1, n)
-            p.append(row["p"])
-            y.append(mean)
-            e.append(err)
-        order = np.argsort(p)
-        out[n] = (np.array(p)[order], np.array(y)[order], np.array(e)[order])
+    for n, s in haar_samples(i2_runs, "delta", sizes=SIZES_A).items():
+        y, e = zip(*(one_shot_y(2.0 ** (n - d) - 1, n) for d in s.values))
+        out[n] = (s.p.copy(), np.array(y), np.array(e))
     return out
 
 
@@ -159,7 +154,7 @@ def theory_grid(born_runs: Path) -> dict[str, Any]:
         mean, err = [], []
         for key in ps:
             v = []
-            for r in run["runs"][key]:
+            for r in run["runs"][key][:N_CIRCUITS]:
                 full = task_r2(np.array(r["mu"]), lam, SHOTS, s2, 4**n - 1)
                 half = task_r2(np.array(r["mu_half"]), lam, SHOTS, s2, 4**n - 1)
                 v.append((2 * full - half) / norm)
@@ -257,9 +252,9 @@ def large_lambda_curve(
     return (c1[0], c1[1] * factor, c1[2] * factor)
 
 
-def analyse(pc_runs: Path, born_runs: Path, moments: Path) -> dict[str, Any]:
+def analyse(i2_runs: Path, born_runs: Path, moments: Path) -> dict[str, Any]:
     mod = pc_nu_module()
-    a = one_shot_curves(pc_runs)
+    a = one_shot_curves(i2_runs)
     fit_c = {n: window(a[n], *FIT_WINDOW) for n in FIT_SIZES}
     best = mod.fit(fit_c, False)
     wp, wn = mod.region(fit_c, False, best)
@@ -314,7 +309,8 @@ def analyse(pc_runs: Path, born_runs: Path, moments: Path) -> dict[str, Any]:
         "after every half-layer, T = 4N, no final readout",
         "clean": {
             "K": 1,
-            "source": "Born samples of Delta_2 (pc-nu-no-readout runs), "
+            "source": f"Born samples of Delta_2 (pc-nu-no-readout i2, {N_CIRCUITS} "
+            "circuits per point), "
             "Y = mean(2^(N - Delta_2) - 1) / (2^N - 1)",
             "curves": {str(n): [c.tolist() for c in a[n]] for n in SIZES_A},
             "fit_sizes": list(FIT_SIZES),
@@ -567,7 +563,7 @@ def phase_diagram(s: dict[str, Any], out: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pc-runs", type=Path)
+    parser.add_argument("--i2-runs", type=Path)
     parser.add_argument("--born-runs", type=Path)
     parser.add_argument("--moments", type=Path)
     parser.add_argument("--out", type=Path, default=OUT)
@@ -577,9 +573,9 @@ def main() -> None:
     if args.plot_only:
         summary = json.loads(path.read_text())
     else:
-        if args.pc_runs is None or args.born_runs is None or args.moments is None:
-            parser.error("--pc-runs, --born-runs and --moments are needed")
-        summary = analyse(args.pc_runs, args.born_runs, args.moments)
+        if args.i2_runs is None or args.born_runs is None or args.moments is None:
+            parser.error("--i2-runs, --born-runs and --moments are needed")
+        summary = analyse(args.i2_runs, args.born_runs, args.moments)
         args.out.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(summary, indent=1))
     figure(summary, args.out)
