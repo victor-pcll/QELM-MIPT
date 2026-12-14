@@ -37,10 +37,12 @@ import numpy as np
 from QELM.evaluation.symmetric_cluster import bulk_run, draw, edge_run, gate_programs
 
 CUTS = ("ps0", "pt0", "pu03", "grid", "ps0f", "pt0f", "pu03f",
-        "pu01f", "pu02f", "pu04f", "pu05f", "cut0", "cut03", "band")  # fmt: skip
+        "pu01f", "pu02f", "pu04f", "pu05f", "cut0", "cut03", "band",
+        "band2")  # fmt: skip
 
 # Phase boundaries (p_s, p_u) found up to N = 256 (README): the ``band`` cut
-# adds the step-0.025 points within 0.05 of them to the step-0.05 ``grid``.
+# adds the step-0.025 points within 0.05 of them to the step-0.05 ``grid``,
+# ``band2`` the step-0.0125 points within 0.03.
 SPT_VOLUME = [(0.0, 0.342), (0.090, 0.3), (0.264, 0.2), (0.40, 0.1)]
 TO_TRIVIAL = [(0.337, 0.663), (0.345, 0.5), (0.350, 0.4), (0.360, 0.3),
               (0.380, 0.2), (0.418, 0.1), (0.5, 0.0)]  # fmt: skip
@@ -98,6 +100,17 @@ def points(cut: str) -> list[tuple[float, float]]:
             if u + s <= 1 + 1e-9
             and not (round(u, 4) in coarse and round(s, 4) in coarse)
             and min(_dist((s, u), SPT_VOLUME), _dist((s, u), TO_TRIVIAL)) <= 0.05
+        ]
+    if cut == "band2":
+        g = np.round(np.arange(0.0, 1.0001, 0.0125), 4)
+        mid = {round(x, 4) for x in np.arange(0.0, 1.0001, 0.025)}
+        return [
+            (float(u), float(s))
+            for u in g
+            for s in g
+            if u + s <= 1 + 1e-9
+            and not (round(u, 4) in mid and round(s, 4) in mid)
+            and min(_dist((s, u), SPT_VOLUME), _dist((s, u), TO_TRIVIAL)) <= 0.03
         ]
     if cut in ROWS:
         u, lo, hi = ROWS[cut]

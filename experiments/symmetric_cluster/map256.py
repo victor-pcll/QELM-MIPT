@@ -216,7 +216,11 @@ def main() -> None:
         a.data = Path(f"outputs/symmetric_cluster_N{n}")
     summary: dict[str, Any] = {"N": n}
     parts, info = [], []
-    for cut, label in [("grid", "step 0.05"), ("band", "step 0.025 near boundaries")]:
+    for cut, label in [
+        ("grid", "step 0.05"),
+        ("band", "step 0.025 near boundaries"),
+        ("band2", "step 0.0125 near boundaries"),
+    ]:
         d = load(a.data, cut, n)
         if d is not None:
             parts.append(quantities(d, n))
