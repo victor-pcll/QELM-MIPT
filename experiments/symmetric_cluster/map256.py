@@ -220,6 +220,7 @@ def main() -> None:
         ("grid", "step 0.05"),
         ("band", "step 0.025 near boundaries"),
         ("band2", "step 0.0125 near boundaries"),
+        ("fill", "step 0.025 elsewhere"),
     ]:
         d = load(a.data, cut, n)
         if d is not None:

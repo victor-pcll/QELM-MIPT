@@ -189,9 +189,13 @@ paper's critical points.
 
 `map256.py` (`--n`, default 256) reads `outputs/symmetric_cluster_N256`:
 `grid` (step 0.05, 231 points, 40 circuits), `band` (step 0.025 within 0.05
-of the boundaries, 136 points, 50 circuits), `cut0` and `cut03` (`p_u` = 0
+of the boundaries, 136 points, 50 circuits), `fill` (the other step-0.025
+points, 494 points, 40 circuits; `grid + band + fill` is the full step-0.025
+triangle), `band2` (step 0.0125 within 0.03 of the boundaries, 332 points,
+30 circuits): 1193 points in all; `cut0` and `cut03` (`p_u` = 0
 and 0.3, step 0.01, 50 circuits), all at `T = N` and `2N` (`G` from `N` to
-`2N`). About 6 h, 5 h, 2.7 h and 2.3 h on 4 cores.
+`2N`). About 6 h, 5 h, 2.7 h, 2.3 h and 7.5 h on 4 cores for grid, band,
+cut03, cut0 and band2; fill took 6.5 h on 8 cores.
 
 - **Scalar Φ.** `Phi = 5 R'_edge - 4 R_bulk` with `R'_edge = 5 R_edge`
   (1 in the trivial phase): +1 trivial, -1 SPT (`R_bulk = 1/4`), 0 volume
@@ -238,7 +242,7 @@ and Φ on the two cuts. PDF copies next to each.
         --out outputs/symmetric_cluster_gridG   # about 3 h
     uv run python experiments/symmetric_cluster/analyse.py
     # precise map at N = 256 (map256.py)
-    for spec in "cut03 50" "cut0 50" "grid 40" "band 50"; do
+    for spec in "cut03 50" "cut0 50" "grid 40" "band 50" "fill 40" "band2 30"; do
         set -- $spec
         OMP_NUM_THREADS=1 uv run python $R --cut $1 --n 256 --samples $2 --ratios 1 2 \
             --out outputs/symmetric_cluster_N256

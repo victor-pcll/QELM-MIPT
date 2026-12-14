@@ -15,7 +15,9 @@ step 0.05); ``ps0f``, ``pt0f``, ``pu03f``: the same cuts on fine windows
 ``pu04f``, ``pu05f``: fine windows on horizontal cuts at ``p_u`` = 0.1, 0.2,
 0.4, 0.5, to place the phase boundaries across the triangle; ``cut0``,
 ``cut03``: full cuts at ``p_u`` = 0 and 0.3, step 0.01; ``band``: the
-step-0.025 points near the phase boundaries, to refine ``grid``.
+step-0.025 points near the phase boundaries, to refine ``grid``; ``band2``:
+the step-0.0125 points within 0.03 of them; ``fill``: the other step-0.025
+points, so that ``grid + band + fill`` is the full step-0.025 triangle.
 
 Output, saved after every ``--batch`` circuits and resumed from on restart:
 ``<out>/<cut>_N<N>.npz`` with ``k`` ``(samples, points, depths, 3)``,
@@ -38,7 +40,7 @@ from QELM.evaluation.symmetric_cluster import bulk_run, draw, edge_run, gate_pro
 
 CUTS = ("ps0", "pt0", "pu03", "grid", "ps0f", "pt0f", "pu03f",
         "pu01f", "pu02f", "pu04f", "pu05f", "cut0", "cut03", "band",
-        "band2")  # fmt: skip
+        "band2", "fill")  # fmt: skip
 
 # Phase boundaries (p_s, p_u) found up to N = 256 (README): the ``band`` cut
 # adds the step-0.025 points within 0.05 of them to the step-0.05 ``grid``,
@@ -111,6 +113,15 @@ def points(cut: str) -> list[tuple[float, float]]:
             if u + s <= 1 + 1e-9
             and not (round(u, 4) in mid and round(s, 4) in mid)
             and min(_dist((s, u), SPT_VOLUME), _dist((s, u), TO_TRIVIAL)) <= 0.03
+        ]
+    if cut == "fill":
+        done = {(round(u, 4), round(s, 4)) for u, s in points("grid") + points("band")}
+        g = np.round(np.arange(0.0, 1.0001, 0.025), 4)
+        return [
+            (float(u), float(s))
+            for u in g
+            for s in g
+            if u + s <= 1 + 1e-9 and (round(u, 4), round(s, 4)) not in done
         ]
     if cut in ROWS:
         u, lo, hi = ROWS[cut]
