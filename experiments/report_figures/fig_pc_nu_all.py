@@ -42,8 +42,8 @@ from common import (  # noqa: E402
 OUT = out_dir(sys.argv[:1])
 OBS = ["delta", "r2", "gain", "s_half", "i3"]
 LAB = {
-    "delta": r"$\Delta_2$",
-    "r2": r"$R^2(K{=}1)$",
+    "delta": r"$S_2$",
+    "r2": r"$R^2$",
     "gain": r"$G(p)$",
     "s_half": r"$S_2(N/2)$",
     "i3": r"$I_3$",

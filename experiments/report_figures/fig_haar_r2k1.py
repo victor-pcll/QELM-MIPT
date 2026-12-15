@@ -51,7 +51,7 @@ ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
 ax.axvline(pc, color="0.35", lw=0.7, ls="--")
 ax.set_yticks([0.4, 0.6, 0.8, 1.0])
 ax.set_xlabel("$p$")
-ax.set_ylabel(r"$R^2(K{=}1)\,/\,R^2_{\max}$")
+ax.set_ylabel(r"$R^2\,/\,R^2_{\max}$")
 ax.set_xlim(0.095, 0.305)
 ax.set_ylim(float(os.environ.get("YBOT", "0.2")), float(os.environ.get("YTOP", "1.3")))
 ax.legend(
