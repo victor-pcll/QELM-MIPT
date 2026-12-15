@@ -113,16 +113,20 @@ recovers the paper's critical points on all three cuts: the peak of
   `G` (2N → 4N) is zero inside every phase and lights up only on the
   critical lines, so it draws the boundaries by itself. On the fine cuts
   (`N` up to 256) the step of the bulk score to 1 collapses at `p_s` =
-  0.337 ± 0.002 (`p_t = 0`), 0.346, 0.349, 0.360, 0.379, 0.417 (±0.001 to
+  0.337 ± 0.002 (`p_t = 0`), 0.345, 0.350, 0.360, 0.380, 0.418 (±0.001 to
   0.004) for `p_u` = 0.5, 0.4, 0.3, 0.2, 0.1, ending at the exact point
   `p_s = 1/2`, `p_u = 0`: the boundary to the trivial phase is almost
   vertical near `p_s ≈ 0.34` above `p_u = 0.3`. The bulk score peaks on the
   SPT / volume-law line: `p_u = 0.342 ± 0.001` on `p_s = 0` and
   `p_s = 0.090 ± 0.002` on `p_u = 0.3` at `N = 256`, a bit below the
   paper's 0.355(3) and 0.102(3) (the `I_2` peak sits closer). At
-  `p_u = 0.2` the bulk score stays above 1/4 and has no peak: no volume law
-  is visible there at these sizes. New horizontal fine cuts at `p_u` = 0.1,
-  0.2, 0.4, 0.5 (`run.py --cut pu01f` …) give these points.
+  `p_u = 0.2` the bulk score has only a shoulder above 1/4 up to `N = 128`;
+  a peak appears at `N = 192` (`p_s = 0.254 ± 0.017`) and sharpens at
+  `N = 256` (`0.264 ± 0.006`): the volume-law pocket reaches down there,
+  narrow (to the step at 0.380). The `I_2` half rise still drifts (0.207,
+  0.223, 0.227, 0.241 for `N` = 64, 128, 192, 256) towards it. New
+  horizontal fine cuts at `p_u` = 0.1, 0.2, 0.4, 0.5 (`run.py --cut
+  pu01f` …, `N` = 64, 128, 192, 256) give these points.
 - **Caveats.** The `p_u = 0.3` volume-law phase is weak at these sizes
   (`Delta / N ≈ 0.03`). The peak only separates from the step at
   `N >= 64`. 80 circuits per point at `N = 256`.
@@ -181,6 +185,33 @@ paper value with `nu = 4/3`. `pt0_delta_collapse.png`: same for `Delta`.
 edge `G`, bulk `G` (`4N` minus `2N`); columns: the three cuts; dotted: the
 paper's critical points.
 
+## Precise map at N = 256
+
+`map256.py` (`--n`, default 256) reads `outputs/symmetric_cluster_N256`:
+`grid` (step 0.05, 231 points, 40 circuits), `band` (step 0.025 within 0.05
+of the boundaries, 136 points, 50 circuits), `fill` (the other step-0.025
+points, 494 points, 40 circuits; `grid + band + fill` is the full step-0.025
+triangle), `band2` (step 0.0125 within 0.03 of the boundaries, 332 points,
+30 circuits): 1193 points in all; `cut0` and `cut03` (`p_u` = 0
+and 0.3, step 0.01, 50 circuits), all at `T = N` and `2N` (`G` from `N` to
+`2N`). About 6 h, 5 h, 2.7 h, 2.3 h and 7.5 h on 4 cores for grid, band,
+cut03, cut0 and band2; fill took 6.5 h on 8 cores.
+
+- **Scalar Φ.** `Phi = 5 R'_edge - 4 R_bulk` with `R'_edge = 5 R_edge`
+  (1 in the trivial phase): +1 trivial, -1 SPT (`R_bulk = 1/4`), 0 volume
+  law. Equivalently `Phi = R'_edge - 4 D`, `D = R_bulk - R'_edge` being the
+  bulk learnability the edges do not explain.
+- **Cuts.** `p_u = 0`: Φ jumps from -1 to +1 at `p_s = 0.50`, where `G`
+  peaks. `p_u = 0.3`: SPT up to `p_s ≈ 0.1`, volume law (Φ = 0) from 0.12
+  to 0.35, trivial above; `G` peaks at 0.10 and 0.36.
+
+![N = 256 Phi](figures/n256_phi.png)
+
+`n256_phi.png`: Φ on the triangle. `n256_maps_r.png`: `R_bulk`, `R_edge`;
+`n256_maps_g.png`: bulk and edge `G`; `n256_combination.png`: phase weights
+and phase of largest weight with `G` contours; `n256_cuts.png`: `R`, `G`
+and Φ on the two cuts. PDF copies next to each.
+
 ## Run
 
     R=experiments/symmetric_cluster/run.py
@@ -210,6 +241,13 @@ paper's critical points.
     OMP_NUM_THREADS=1 uv run python $R --cut grid --n 128 --samples 100 --ratios 2 4 \
         --out outputs/symmetric_cluster_gridG   # about 3 h
     uv run python experiments/symmetric_cluster/analyse.py
+    # precise map at N = 256 (map256.py)
+    for spec in "cut03 50" "cut0 50" "grid 40" "band 50" "fill 40" "band2 30"; do
+        set -- $spec
+        OMP_NUM_THREADS=1 uv run python $R --cut $1 --n 256 --samples $2 --ratios 1 2 \
+            --out outputs/symmetric_cluster_N256
+    done
+    uv run python experiments/symmetric_cluster/map256.py
 
 `run.py` saves after every 20 circuits and resumes from the file if it is
 stopped. (4 cores.) Data in `outputs/symmetric_cluster/` (git-ignored).

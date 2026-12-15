@@ -16,6 +16,8 @@ Kept out of ``QELM.utils`` on purpose: Matplotlib is a dev dependency, so
   plane of the PCA (issue #202);
 - :mod:`~QELM.utils.plots.histogram`: superimposed histograms of one
   feature for several datasets;
+- :mod:`~QELM.utils.plots.report`: the report style, figures drawn at
+  the column or text width of the EPFL report in the font of its text;
 - :mod:`~QELM.utils.plots.io`: :func:`save_figure`, the figure and its data
   in the output folder of the run.
 """
@@ -37,6 +39,13 @@ from QELM.utils.plots.heatmap import (
 )
 from QELM.utils.plots.histogram import common_edges, draw_histograms
 from QELM.utils.plots.io import figure_data, save_figure
+from QELM.utils.plots.report import (
+    apply_report_style,
+    report_figure,
+    report_style,
+    report_subplots,
+    save_report_figure,
+)
 from QELM.utils.plots.style import (
     COLORS,
     STYLE,
@@ -63,6 +72,7 @@ __all__ = [
     "STYLE",
     "SweepCurve",
     "SweepGrid",
+    "apply_report_style",
     "apply_style",
     "cell_edges",
     "color_map",
@@ -81,8 +91,12 @@ __all__ = [
     "figure_data",
     "gaussian_density",
     "print_comparison",
+    "report_figure",
+    "report_style",
+    "report_subplots",
     "same_size",
     "save_figure",
+    "save_report_figure",
     "sizes",
     "style_axes",
     "subplots",
