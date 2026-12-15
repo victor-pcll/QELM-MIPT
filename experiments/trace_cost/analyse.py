@@ -33,6 +33,9 @@ DESIGNS = {  # name -> (tasks n, shots k) as functions of S
     ),
     "S tasks x 1 shot": lambda s: (s, 1),
 }
+# Above this (d - 1) / Tr J, 32 tasks cannot see the rare large X: the sample
+# variance of the task-based estimator is not reliable.
+MAX_INV_ETA = 32.0
 COLORS = {
     "1 task x S shots": "#c0392b",
     "sqrt(S) tasks x sqrt(S) shots": "#8e44ad",
@@ -65,7 +68,10 @@ def haar_point(arr: np.ndarray, meta: dict[str, Any], n: int) -> dict[str, Any]:
         "W_over_dm1": float(truth.mean() / (2**n - 1)),
         # per-circuit relative variances, averaged over circuits
         "rel_shot": float(np.mean([c.v_shot for c in cw] / t2)),
-        "rel_task": float(np.mean([c.v_task for c in cw] / t2)),
+        "rel_task": float(max(np.mean([c.v_task for c in cw] / t2), 0.0)),
+        "rel_task_se": float(
+            np.std([c.v_task for c in cw] / t2, ddof=1) / np.sqrt(len(cw))
+        ),
         "rel_one_record": float(np.mean(wm.var(axis=1, ddof=1) / t2)),
         "rel_circ": float(
             max(truth.var(ddof=1) - truth_var.mean(), 0.0) / truth.mean() ** 2
@@ -74,6 +80,7 @@ def haar_point(arr: np.ndarray, meta: dict[str, Any], n: int) -> dict[str, Any]:
         "task_estimator_mean_ratio": float(
             np.mean([c.mean for c in cy]) / truth.mean()
         ),
+        "inv_eta": float(np.mean((2**n - 1) / truth)),
     }
     # Empirical relative MSE of each design against the independent truth.
     designs: dict[str, Any] = {}
@@ -147,7 +154,7 @@ def haar_long_point(arr: np.ndarray) -> dict[str, Any]:
             }
         )
     rel_shot = float(np.mean(v_shot / t2))
-    rel_task = float(np.mean(v_task / t2))
+    rel_task = float(max(np.mean(v_task / t2), 0.0))
     return {
         "circuits": int(arr.shape[0]),
         "rel_shot": rel_shot,
@@ -165,6 +172,7 @@ def clifford_point(arr: np.ndarray, n: int) -> dict[str, Any]:
     w = 2.0 ** (n - delta) - 1.0
     y = tc.task_estimator_scale(n) * tc.clifford_x(r0[:, None], rpsi)
     mean_w = float(w.mean())
+    ok = w > 0
     out = {
         "circuits": int(w.size),
         "mean_W": mean_w,
@@ -174,9 +182,8 @@ def clifford_point(arr: np.ndarray, n: int) -> dict[str, Any]:
         "rel_shot": 0.0,
         "rel_task": 0.0,
         "rel_circ": float(w.var(ddof=1) / mean_w**2) if mean_w > 0 else float("nan"),
-        "rel_task_estimator": float(np.mean(y.var(axis=1, ddof=1)) / mean_w**2)
-        if mean_w > 0
-        else float("nan"),
+        "rel_task_estimator": float(np.mean(y[ok].var(axis=1, ddof=1) / w[ok] ** 2)),
+        "inv_eta": float(np.mean((2**n - 1) / w[ok])),
         "task_estimator_mean_ratio": float(y.mean() / mean_w)
         if mean_w > 0
         else float("nan"),
@@ -241,10 +248,13 @@ def main() -> None:
                     continue
                 for name, rows in pt["designs"].items():
                     sz = np.array([r["S"] for r in rows])
+                    pos = [
+                        r for r in rows if r["rel_mse"] > 0
+                    ]  # others: 0 within noise
                     ax.errorbar(
-                        sz,
-                        [max(r["rel_mse"], 1e-9) for r in rows],
-                        [r["rel_mse_se"] for r in rows],
+                        [r["S"] for r in pos],
+                        [r["rel_mse"] for r in pos],
+                        [r["rel_mse_se"] for r in pos],
                         fmt="o",
                         ms=4,
                         color=COLORS[name],
@@ -253,9 +263,10 @@ def main() -> None:
                     ax.plot(
                         sz, [r["model"] for r in rows], "-", lw=1.2, color=COLORS[name]
                     )
-                ax.axhline(
-                    pt["rel_task"], color=COLORS["1 task x S shots"], ls=":", lw=1
-                )
+                if pt["rel_task"] > 0:
+                    ax.axhline(
+                        pt["rel_task"], color=COLORS["1 task x S shots"], ls=":", lw=1
+                    )
                 ax.set_xscale("log", base=2)
                 ax.set_yscale("log")
                 ax.set_title(f"Haar, N = {n}, p = {p}")
@@ -281,19 +292,42 @@ def main() -> None:
     fig, axes = plt.subplots(1, 4, figsize=(16, 3.6), sharey=True)
     labels = [
         ("rel_shot", "shot to shot (same task)"),
-        ("rel_task", "task to task"),
+        ("rel_task", "task to task (open: 2-sigma upper bound)"),
         ("rel_circ", "circuit to circuit"),
     ]
     for ax, (key, title) in zip(axes[:3], labels, strict=True):
         for i, n in enumerate(haar_ns):
+            color = cmap(i / max(len(haar_ns), 1))
+            if key == "rel_task":
+                # The 32 x 16 grids do not resolve V_task beyond N = 4: use the
+                # long runs (a few tasks of 512-1024 shots), with errors.
+                pts = summary["haar_long"].get(n, {})
+                good = [
+                    p for p in pts if pts[p]["rel_task"] > 2 * pts[p]["rel_task_se"]
+                ]
+                ax.errorbar(
+                    [float(p) for p in good],
+                    [pts[p]["rel_task"] for p in good],
+                    [pts[p]["rel_task_se"] for p in good],
+                    fmt="o-",
+                    color=color,
+                    label=f"N = {n}",
+                )
+                up = [p for p in pts if p not in good]
+                ax.plot(
+                    [float(p) for p in up],
+                    [
+                        max(pts[p]["rel_task"], 0) + 2 * pts[p]["rel_task_se"]
+                        for p in up
+                    ],
+                    "v",
+                    color=color,
+                    mfc="white",
+                )
+                continue
             pts = summary["haar"][n]
-            ax.plot(
-                [float(p) for p in pts],
-                [pts[p][key] for p in pts],
-                "o-",
-                color=cmap(i / max(len(haar_ns), 1)),
-                label=f"N = {n}",
-            )
+            vals = [pts[p][key] if pts[p][key] > 0 else np.nan for p in pts]
+            ax.plot([float(p) for p in pts], vals, "o-", color=color, label=f"N = {n}")
         ax.set_title(f"Haar: {title}")
         ax.set_yscale("log")
         ax.set_xlabel("p")
@@ -305,12 +339,13 @@ def main() -> None:
         pts = summary["clifford"][n]
         ax.plot(
             [float(p) for p in pts],
-            [pts[p]["rel_circ"] for p in pts],
+            [pts[p]["rel_circ"] or np.nan for p in pts],
             "s-",
             color=plt.get_cmap("plasma")(i / max(len(cl_ns), 1)),
             label=f"N = {n}",
         )
     ax.set_title("Clifford: circuit to circuit\n(shot and task: exactly 0)")
+    ax.set_yscale("log")
     ax.set_xlabel("p")
     ax.legend(frameon=False, fontsize=8)
     style(ax)
@@ -320,47 +355,64 @@ def main() -> None:
     fig.savefig(a.out / "variance_levels.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
-    # Figure 3: direct vs task-based estimator, relative variance of one sample.
-    fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
+    # Figure 3: task-based estimator, relative variance of one sample.
+    fig, ax = plt.subplots(figsize=(5.4, 4.0))
+    xs_all = []
     for i, n in enumerate(haar_ns):
         pts = summary["haar"][n]
-        x = [float(p) for p in pts]
-        c = cmap(i / max(len(haar_ns), 1))
-        axes[0].plot(
+        x = [pts[p]["inv_eta"] for p in pts]
+        xs_all += x
+        ax.plot(
+            x,
+            [pts[p]["rel_task_estimator"] for p in pts],
+            "o",
+            ms=6,
+            color=cmap(i / max(len(haar_ns), 1)),
+            label=f"Haar N = {n}",
+        )
+        ax.plot(
             x,
             [pts[p]["rel_one_record"] for p in pts],
-            "o-",
-            color=c,
-            label=f"N = {n}, W(m)",
-        )
-        axes[0].plot(
-            x,
-            [pts[p]["rel_task_estimator"] for p in pts],
-            "o--",
-            color=c,
+            "o",
+            ms=5,
             mfc="white",
-            label=f"N = {n}, (d+1) X",
+            color=cmap(i / max(len(haar_ns), 1)),
         )
-    axes[0].set_title("Haar: one record, one circuit")
+    bad_x, bad_y = [], []
     for i, n in enumerate(cl_ns):
         pts = summary["clifford"][n]
-        x = [float(p) for p in pts]
-        axes[1].plot(
+        good = [p for p in pts if pts[p]["inv_eta"] <= MAX_INV_ETA]
+        bad_x += [pts[p]["inv_eta"] for p in pts if p not in good]
+        bad_y += [max(pts[p]["rel_task_estimator"], 1.0) for p in pts if p not in good]
+        x = [pts[p]["inv_eta"] for p in good]
+        xs_all += x
+        ax.plot(
             x,
-            [pts[p]["rel_task_estimator"] for p in pts],
-            "s--",
+            [pts[p]["rel_task_estimator"] for p in good],
+            "s",
+            ms=5,
             color=plt.get_cmap("plasma")(i / max(len(cl_ns), 1)),
-            mfc="white",
-            label=f"N = {n}",
+            label=f"Clifford N = {n}",
         )
-    axes[1].set_title("Clifford: task-based (d+1) X\n(direct W(m): variance 0)")
-    for ax in axes:
-        ax.set_yscale("log")
-        ax.set_xlabel("p")
-        ax.axvline(0.16, color="0.6", lw=0.8, ls="--")
-        style(ax)
-        ax.legend(frameon=False, fontsize=7, ncol=2)
-    axes[0].set_ylabel(r"Var(one sample) / (Tr J)$^2$")
+    if bad_x:
+        ax.plot(
+            bad_x,
+            bad_y,
+            "x",
+            color="0.5",
+            ms=6,
+            label="under-sampled (2^S2 > 32 tasks)",
+        )
+        xs_all += bad_x
+    grid = np.logspace(0, np.log10(max(xs_all) * 1.5), 50)
+    ax.plot(grid, grid + 1, "k-", lw=1, label="(d - 1)/Tr J + 1")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel(r"(d - 1) / Tr J  $\approx 2^{S_2}$")
+    ax.set_ylabel(r"Var(one sample) / (Tr J)$^2$")
+    ax.set_title("filled: task-based (d+1) X;  open: direct W (Haar)", fontsize=10)
+    ax.legend(frameon=False, fontsize=7, ncol=2)
+    style(ax)
     fig.tight_layout()
     fig.savefig(a.out / "estimators.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -385,7 +437,9 @@ def main() -> None:
         x = [float(p) for p in pts]
         ax.plot(
             x,
-            tc.samples_for_precision(np.array([pts[p]["rel_circ"] for p in pts]), eps),
+            tc.samples_for_precision(
+                np.array([pts[p]["rel_circ"] or np.nan for p in pts]), eps
+            ),
             "s--",
             color=plt.get_cmap("plasma")(i / max(len(cl_ns), 1)),
             label=f"Clifford N = {n}",

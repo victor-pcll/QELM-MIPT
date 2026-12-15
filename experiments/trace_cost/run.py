@@ -47,19 +47,23 @@ def haar_one(args: tuple[int, float, int, int, int, int, int]) -> np.ndarray:
     return np.stack([np.concatenate([w.ravel(), wm]), np.concatenate([x.ravel(), xm])])
 
 
-def haar_long_one(args: tuple[int, float, int, int, int, int, int]) -> np.ndarray:
+def haar_long_one(
+    args: tuple[int, float, int, int, int, int, int, int | None],
+) -> np.ndarray:
     """``W`` of: ``tasks`` x ``shots`` (one task, many shots), ``shots`` fresh
     tasks x 1 shot, and ``shots`` mixed records, all independent.
 
     Returns ``(tasks + 2, shots)``: rows ``0 .. tasks - 1`` the long tasks,
     then the one-shot tasks, then the mixed reference.
     """
-    n, p, tasks, shots, _, seed, index = args
+    n, p, tasks, shots, _, seed, index, batch = args
     rng = np.random.default_rng([seed, n, round(p * 10_000), index, 1])
     circuit = draw_haar(n, p, 4 * n, rng)
-    w_long, _ = tc.haar_task_grid(circuit, tasks, shots, rng)
-    w_one, _ = tc.haar_records(circuit, tc.haar_states(n, shots, rng), rng)
-    w_mix, _ = tc.haar_records(circuit, tc.haar_states(n, shots, rng), rng, "mixed")
+    w_long, _ = tc.haar_task_grid(circuit, tasks, shots, rng, batch=batch)
+    psi = tc.haar_states(n, shots, rng)
+    w_one, _ = tc.haar_records(circuit, psi, rng, batch=batch)
+    psi = tc.haar_states(n, shots, rng)
+    w_mix, _ = tc.haar_records(circuit, psi, rng, "mixed", batch=batch)
     return np.vstack([w_long, w_one[None], w_mix[None]])
 
 
@@ -87,6 +91,9 @@ def main() -> None:
     ap.add_argument("--mixed", type=int, default=512)
     ap.add_argument("--p", type=float, nargs="*", default=list(P_GRID))
     ap.add_argument("--seed", type=int, default=465)
+    ap.add_argument(
+        "--batch", type=int, default=None, help="haar-long: records per batch"
+    )
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args()
@@ -95,12 +102,18 @@ def main() -> None:
     with ProcessPoolExecutor(a.workers) as pool:
         for p in a.p:
             if a.family in ("haar", "haar-long"):
-                jobs = [
-                    (a.n, p, a.tasks, a.shots, a.mixed, a.seed, i)
-                    for i in range(a.circuits)
-                ]
-                fn = haar_one if a.family == "haar" else haar_long_one
-                data[f"p{p:.2f}"] = np.stack(list(pool.map(fn, jobs)))
+                if a.family == "haar":
+                    jobs = [
+                        (a.n, p, a.tasks, a.shots, a.mixed, a.seed, i)
+                        for i in range(a.circuits)
+                    ]
+                    data[f"p{p:.2f}"] = np.stack(list(pool.map(haar_one, jobs)))
+                else:
+                    ljobs = [
+                        (a.n, p, a.tasks, a.shots, a.mixed, a.seed, i, a.batch)
+                        for i in range(a.circuits)
+                    ]
+                    data[f"p{p:.2f}"] = np.stack(list(pool.map(haar_long_one, ljobs)))
             else:
                 cjobs = [(a.n, p, a.tasks, a.seed, i) for i in range(a.circuits)]
                 data[f"p{p:.2f}"] = np.stack(list(pool.map(clifford_one, cjobs)))

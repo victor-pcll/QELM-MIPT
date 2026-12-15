@@ -75,7 +75,9 @@ class Components:
     Attributes:
         mean: Grand mean over tasks and shots.
         v_shot: Mean variance between the shots of one task.
-        v_task: Variance of the task means, shot noise removed (clipped at 0).
+        v_task: Variance of the task means, shot noise removed. Unbiased, so
+            it can be negative on one circuit: average over circuits before
+            clipping (clipping circuit by circuit biases it upwards).
     """
 
     mean: float
@@ -87,7 +89,7 @@ def components(x: np.ndarray) -> Components:
     """One-way random-effects split of ``x[task, shot]``.
 
     ``v_shot`` is the pooled within-task variance; ``v_task`` the variance of
-    the task means minus ``v_shot / k`` (unbiased, then clipped at 0).
+    the task means minus ``v_shot / k`` (unbiased, not clipped).
 
     Args:
         x: ``(n, k)`` values, ``n >= 2`` tasks of ``k >= 2`` shots.
@@ -105,7 +107,7 @@ def components(x: np.ndarray) -> Components:
     v_shot = float(np.mean(np.var(x, axis=1, ddof=1)))
     v_means = float(np.var(np.mean(x, axis=1), ddof=1))
     return Components(
-        mean=float(np.mean(x)), v_shot=v_shot, v_task=max(v_means - v_shot / k, 0.0)
+        mean=float(np.mean(x)), v_shot=v_shot, v_task=v_means - v_shot / k
     )
 
 
@@ -155,6 +157,7 @@ def haar_records(
     inputs: np.ndarray,
     rng: np.random.Generator,
     born: str = "input",
+    batch: int | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """``W(m)`` and ``X(m, psi)`` of one record per row of ``inputs``.
 
@@ -170,6 +173,8 @@ def haar_records(
             shots of the same task.
         rng: Generator of the outcomes.
         born: ``"input"`` or ``"mixed"``.
+        batch: Records evolved together (memory ``~ 16 batch 4^N`` bytes);
+            ``None`` for all at once. The outcomes depend on it.
 
     Returns:
         ``(W, X)``, each of shape ``(B,)``.
@@ -184,6 +189,23 @@ def haar_records(
     psi0 = np.asarray(inputs, dtype=np.complex128)
     if psi0.ndim != 2 or psi0.shape[1] != dim:
         raise ValueError(f"inputs must have shape (B, {dim}), got {psi0.shape}.")
+    batch = psi0.shape[0] if batch is None else batch
+    parts = [
+        _haar_batch(circuit, psi0[i : i + batch], rng, born)
+        for i in range(0, psi0.shape[0], batch)
+    ]
+    return (
+        np.concatenate([w for w, _ in parts]),
+        np.concatenate([x for _, x in parts]),
+    )
+
+
+def _haar_batch(
+    circuit: HaarCircuit, psi0: np.ndarray, rng: np.random.Generator, born: str
+) -> tuple[np.ndarray, np.ndarray]:
+    """:func:`haar_records` on one batch."""
+    n = circuit.n
+    dim = 2**n
     batch = psi0.shape[0]
     cols = dim + 1
     k = np.zeros((dim, cols, batch), dtype=np.complex128)
@@ -217,7 +239,11 @@ def haar_records(
 
 
 def haar_task_grid(
-    circuit: HaarCircuit, tasks: int, shots: int, rng: np.random.Generator
+    circuit: HaarCircuit,
+    tasks: int,
+    shots: int,
+    rng: np.random.Generator,
+    batch: int | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """``W`` and ``X`` of ``tasks`` Haar inputs x ``shots`` records each.
 
@@ -225,7 +251,9 @@ def haar_task_grid(
         ``(W, X)``, each of shape ``(tasks, shots)``.
     """
     psi = haar_states(circuit.n, tasks, rng)
-    w, x = haar_records(circuit, np.repeat(psi, shots, axis=0), rng, born="input")
+    w, x = haar_records(
+        circuit, np.repeat(psi, shots, axis=0), rng, born="input", batch=batch
+    )
     return w.reshape(tasks, shots), x.reshape(tasks, shots)
 
 
