@@ -153,18 +153,9 @@ def _evolve(
     k = np.zeros((dim, dim, batch), dtype=dtype)
     k[np.arange(dim), np.arange(dim), :] = 1.0 / np.sqrt(dim)
     for t in range(circuit.depth):
-        for (a, b), gate in zip(periodic_bonds(n, t), circuit.gates[t], strict=True):
-            g: np.ndarray = gate.astype(dtype)
-            if b == a + 1:
-                k = np.matmul(g, k.reshape(2**a, 4, -1)).reshape(dim, dim, batch)
-            else:  # the bond (n - 1, 0): gate basis |q_{n-1} q_0>
-                # out[B, m, A, r] = sum_{a, b} g[(A, B), (a, b)] v[b, m, a, r]
-                v = k.reshape(2, 2 ** (n - 2), 2, -1).transpose(0, 2, 1, 3)
-                g_ba = g.reshape(2, 2, 2, 2).transpose(1, 0, 3, 2).reshape(4, 4)
-                w = np.matmul(g_ba, v.reshape(4, -1)).reshape(2, 2, 2 ** (n - 2), -1)
-                k = np.ascontiguousarray(w.transpose(0, 2, 1, 3)).reshape(
-                    dim, dim, batch
-                )
+        k = apply_half_layer(k.reshape(dim, -1), n, t, circuit.gates[t]).reshape(
+            dim, dim, batch
+        )
         for site in np.flatnonzero(circuit.mask[t]).tolist():
             v = k.reshape(2**site, 2, -1, batch)
             zero = v[:, 0]
@@ -174,6 +165,35 @@ def _evolve(
             v[:, 0] *= np.where(one, 0.0, 1.0 / np.sqrt(np.maximum(p0, 1e-300)))
             v[:, 1] *= np.where(one, 1.0 / np.sqrt(np.maximum(1.0 - p0, 1e-300)), 0.0)
     return np.ascontiguousarray(np.moveaxis(k, 2, 0))
+
+
+def apply_half_layer(
+    k: np.ndarray, n: int, t: int, gates: Sequence[np.ndarray]
+) -> np.ndarray:
+    """Apply the gates of half-layer ``t`` to the columns of ``k``.
+
+    Args:
+        k: Array of shape ``(2**n, cols)``: each column is a vector of the
+            ``n`` qubits, qubit 0 the most significant bit.
+        n: Number of qubits.
+        t: Half-layer index; the bonds are :func:`periodic_bonds` ``(n, t)``.
+        gates: One ``4 x 4`` gate per bond, in the order of the bonds.
+
+    Returns:
+        The new array, shape ``(2**n, cols)``.
+    """
+    dim = 2**n
+    for (a, b), gate in zip(periodic_bonds(n, t), gates, strict=True):
+        g: np.ndarray = gate.astype(k.dtype)
+        if b == a + 1:
+            k = np.matmul(g, k.reshape(2**a, 4, -1)).reshape(dim, -1)
+        else:  # the bond (n - 1, 0): gate basis |q_{n-1} q_0>
+            # out[B, m, A, r] = sum_{a, b} g[(A, B), (a, b)] v[b, m, a, r]
+            v = k.reshape(2, 2 ** (n - 2), 2, -1).transpose(0, 2, 1, 3)
+            g_ba = g.reshape(2, 2, 2, 2).transpose(1, 0, 3, 2).reshape(4, 4)
+            w = np.matmul(g_ba, v.reshape(4, -1)).reshape(2, 2, 2 ** (n - 2), -1)
+            k = np.ascontiguousarray(w.transpose(0, 2, 1, 3)).reshape(dim, -1)
+    return k
 
 
 def gram(effects: np.ndarray, block: int = 64) -> np.ndarray:

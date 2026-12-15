@@ -18,7 +18,7 @@ the ridge ``(J + lambda)^-1 phi / K`` with the matched i.i.d. prior,
     with the crossing line of each pair.
 
     uv run python experiments/r2_transition/figure.py \\
-        --pc-runs /path/to/pc-nu-no-readout/runs \\
+        --i2-runs /path/to/pc-nu-no-readout/i2 \\
         --born-runs /path/to/born-budget-407/runs \\
         --moments /path/to/transition-map-416/moments
     uv run python experiments/r2_transition/figure.py --plot-only
@@ -44,12 +44,20 @@ from matplotlib.colors import TwoSlopeNorm  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
 from QELM.evaluation.finite_size_scaling import Curve, crossings  # noqa: E402
+from QELM.evaluation.homogeneous import N_CIRCUITS, haar_samples  # noqa: E402
 from QELM.evaluation.mincut_graph import periodic_mincut  # noqa: E402
 from QELM.evaluation.synthetic_tasks import (  # noqa: E402
     one_shot_bias_bound,
     one_shot_y,
     pure_r2,
     task_r2,
+)
+from QELM.utils.plots.report import (  # noqa: E402
+    FONT_SIZE_PT,
+    SMALL_FONT_SIZE_PT,
+    apply_report_style,
+    figsize,
+    save_report_figure,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -58,7 +66,7 @@ SIZES_A = (4, 6, 8, 10, 12)  # stored; the fit uses FIT_SIZES
 FIT_SIZES = (6, 8, 10, 12)
 FIT_WINDOW = (0.12, 0.22)
 K_FAIL = 128  # top of the (p, K) grid, stored in the summary
-MASKS = 4000  # measurement patterns per p for the K = infinity panel
+MASKS = N_CIRCUITS  # measurement patterns per p for the K = infinity panel
 K_BIG = 2**21  # K of panel (b), lambda_12 = 2e-3
 HEAT_SIZES = (6, 8, 10, 12)
 SIZES_B = (4, 6, 8)
@@ -68,31 +76,13 @@ SHOTS = np.unique(
 CUBIC_WINDOW = (0.08, 0.30)  # fit range of the cubic in p (panel c)
 HEAT_P = np.linspace(0.10, 0.24, 141)
 MARK_K = (1, 2, 4, 8, 16, 32, 64)
-DELTA2 = (0.1705, 0.0030, 1.59, 0.14)  # Delta_2, same circuit, N = 8-12 (report)
+DELTA2 = (0.1703, 0.0048, 1.54, 0.19)  # Delta_2, same circuits, N = 8-12 (report)
 DARK = "#08306b"
 MARKERS = {4: "v", 6: "o", 8: "s", 10: "^", 12: "D"}
 STY = {"ms": 2.6, "lw": 0.8, "elinewidth": 0.7, "capsize": 0}
 
-plt.rcParams.update(
-    {
-        "font.family": "serif",
-        "font.serif": ["cmr10"],
-        "mathtext.fontset": "cm",
-        "axes.formatter.use_mathtext": True,
-        "axes.unicode_minus": False,
-        "font.size": 8,
-        "axes.labelsize": 8,
-        "xtick.labelsize": 7,
-        "ytick.labelsize": 7,
-        "legend.fontsize": 6.5,
-        "axes.linewidth": 0.6,
-        "xtick.direction": "in",
-        "ytick.direction": "in",
-        "xtick.top": True,
-        "ytick.right": True,
-        "pdf.fonttype": 42,
-    }
-)
+apply_report_style()
+FS, FSS = FONT_SIZE_PT, SMALL_FONT_SIZE_PT  # body text, insets
 
 
 def pc_nu_module() -> Any:
@@ -134,22 +124,16 @@ def window(c: Curve, lo: float, hi: float) -> Curve:
 # ---------------------------------------------------------------------------
 
 
-def one_shot_curves(pc_runs: Path) -> dict[int, Curve]:
-    """``Y(p)`` at ``K = 1`` from the Born samples of ``Delta_2`` (T = 4N)."""
+def one_shot_curves(i2_runs: Path) -> dict[int, Curve]:
+    """``Y(p)`` at ``K = 1`` from the Born samples of ``Delta_2`` (T = 4N).
+
+    Homogeneous set of the report (#461): exactly ``N_CIRCUITS`` circuits on
+    the same 13 values of ``p`` at every ``N`` (``pc-nu-no-readout/i2``).
+    """
     out: dict[int, Curve] = {}
-    for n in SIZES_A:
-        run = json.loads((pc_runs / f"haar_N{n}.json").read_text())
-        p, y, e = [], [], []
-        for row in run["per_p"]:
-            if "samples_delta_T4N" not in row:
-                continue
-            delta = np.array(row["samples_delta_T4N"], dtype=float)
-            mean, err = one_shot_y(2.0 ** (n - delta) - 1, n)
-            p.append(row["p"])
-            y.append(mean)
-            e.append(err)
-        order = np.argsort(p)
-        out[n] = (np.array(p)[order], np.array(y)[order], np.array(e)[order])
+    for n, s in haar_samples(i2_runs, "delta", sizes=SIZES_A).items():
+        y, e = zip(*(one_shot_y(2.0 ** (n - d) - 1, n) for d in s.values))
+        out[n] = (s.p.copy(), np.array(y), np.array(e))
     return out
 
 
@@ -170,7 +154,7 @@ def theory_grid(born_runs: Path) -> dict[str, Any]:
         mean, err = [], []
         for key in ps:
             v = []
-            for r in run["runs"][key]:
+            for r in run["runs"][key][:N_CIRCUITS]:
                 full = task_r2(np.array(r["mu"]), lam, SHOTS, s2, 4**n - 1)
                 half = task_r2(np.array(r["mu_half"]), lam, SHOTS, s2, 4**n - 1)
                 v.append((2 * full - half) / norm)
@@ -268,9 +252,9 @@ def large_lambda_curve(
     return (c1[0], c1[1] * factor, c1[2] * factor)
 
 
-def analyse(pc_runs: Path, born_runs: Path, moments: Path) -> dict[str, Any]:
+def analyse(i2_runs: Path, born_runs: Path, moments: Path) -> dict[str, Any]:
     mod = pc_nu_module()
-    a = one_shot_curves(pc_runs)
+    a = one_shot_curves(i2_runs)
     fit_c = {n: window(a[n], *FIT_WINDOW) for n in FIT_SIZES}
     best = mod.fit(fit_c, False)
     wp, wn = mod.region(fit_c, False, best)
@@ -325,7 +309,8 @@ def analyse(pc_runs: Path, born_runs: Path, moments: Path) -> dict[str, Any]:
         "after every half-layer, T = 4N, no final readout",
         "clean": {
             "K": 1,
-            "source": "Born samples of Delta_2 (pc-nu-no-readout runs), "
+            "source": f"Born samples of Delta_2 (pc-nu-no-readout i2, {N_CIRCUITS} "
+            "circuits per point), "
             "Y = mean(2^(N - Delta_2) - 1) / (2^N - 1)",
             "curves": {str(n): [c.tolist() for c in a[n]] for n in SIZES_A},
             "fit_sizes": list(FIT_SIZES),
@@ -383,8 +368,13 @@ def as_curve(raw: list[list[float]]) -> Curve:
     return (np.array(raw[0]), np.array(raw[1]), np.array(raw[2]))
 
 
-def clean_and_failing(axs: Any, s: dict[str, Any]) -> None:
-    """Panels (a) K = 1 and (b) K huge, on the same axes and scale."""
+def clean_and_failing(axs: Any, s: dict[str, Any], compact: bool = False) -> None:
+    """Panels (a) K = 1 and (b) K huge, on the same axes and scale.
+
+    ``compact``: narrow panels (three across the page); the legend of the sizes
+    is then drawn once for the figure, by the caller.
+    """
+    top = 1.05 if compact else 1.3  # room for the legend above the curves
     cl, fl = s["clean"], s["infinite"]
     pc, nu, dpc, dnu = cl["p_c"], cl["nu"], cl["p_c_err"], cl["nu_err"]
     # (a) clean case
@@ -397,12 +387,15 @@ def clean_and_failing(axs: Any, s: dict[str, Any]) -> None:
     ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
     ax.axvline(pc, color="0.35", lw=0.7, ls="--")
     ax.set_xlim(0.095, 0.305)
-    ax.set_ylim(0, 1.05)
+    ax.set_ylim(0, top)
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax.set_xlabel("$p$")
     ax.set_ylabel(r"$Y=R^2/R^2_{\rm pure}$")
-    ax.set_title(r"(a) $K=1$: transition", fontsize=8, loc="left")
-    ax.legend(loc="upper left", frameon=False, handlelength=1.6, labelspacing=0.2)
-    ins = ax.inset_axes([0.56, 0.2, 0.41, 0.33])
+    ax.set_title(r"(a) $K=1$: transition", loc="left")
+    if not compact:
+        ax.legend(loc="upper left", ncol=2, frameon=False, handlelength=1.6,
+                  labelspacing=0.2, columnspacing=0.8)  # fmt: skip
+    ins = ax.inset_axes([0.56, 0.17, 0.41, 0.3] if compact else [0.56, 0.2, 0.41, 0.33])
     for n in cl["fit_sizes"]:
         p, y, e = as_curve(cl["curves"][str(n)])
         x = (p - pc) * n ** (1 / nu)
@@ -410,12 +403,14 @@ def clean_and_failing(axs: Any, s: dict[str, Any]) -> None:
         ins.errorbar(x[k], y[k], e[k], fmt=MARKERS[n] + "-", color=cols[n], ms=1.5,
                      lw=0.5, elinewidth=0.5, capsize=0)  # fmt: skip
     ins.axvline(0, color="0.35", lw=0.6, ls="--")
-    ins.set_xlabel(r"$(p-p_c)\,N^{1/\nu}$", fontsize=6, labelpad=1)
-    ins.tick_params(labelsize=5.5, pad=1.5)
+    ins.set_xlabel(r"$(p-p_c)\,N^{1/\nu}$", fontsize=FSS, labelpad=1)
+    ins.tick_params(labelsize=FSS, pad=1.5)
     ins.locator_params(axis="both", nbins=3)
-    ax.text(0.56, 0.57, rf"$p_c={fmt(pc, dpc)}$" + "\n" + rf"$\nu={fmt(nu, dnu)}$"
-            + "\n" + rf"$Q_{{\min}}={cl['Q_min']:.1f}$", transform=ax.transAxes,
-            ha="left", va="bottom", fontsize=6.5)  # fmt: skip
+    # p_c and nu above the inset (Q_min is given in the caption)
+    sep = "\n" if compact else ", "
+    ins.set_title(
+        rf"$p_c={fmt(pc, dpc)}${sep}$\nu={fmt(nu, dnu)}$", fontsize=FSS, pad=3
+    )
 
     # (b) failing case, same layout and scale as (a)
     ax = axs[1]
@@ -427,22 +422,25 @@ def clean_and_failing(axs: Any, s: dict[str, Any]) -> None:
     ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
     ax.axvline(pc, color="0.35", lw=0.7, ls="--")
     ax.set_xlim(0.095, 0.305)
-    ax.set_ylim(0, 1.05)
+    ax.set_ylim(0, top)
+    ax.set_yticks([0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax.set_xlabel("$p$")
     ax.set_ylabel(r"$Y=R^2/R^2_{\rm pure}$")
     k_exp = int(round(np.log2(fl["K"])))
-    ax.set_title(rf"(b) $K=2^{{{k_exp}}}$: no crossing", fontsize=8, loc="left")
-    ax.legend(loc="center right", frameon=False, handlelength=1.6, labelspacing=0.2)
+    ax.set_title(rf"(b) $K=2^{{{k_exp}}}$: no crossing", loc="left")
+    if not compact:
+        ax.legend(loc="upper right", ncol=2, frameon=False, handlelength=1.6,
+                  labelspacing=0.2, columnspacing=0.8)  # fmt: skip
 
 
 def figure(s: dict[str, Any], out: Path) -> None:
     cl, hm = s["clean"], s["heatmap"]
     pc, dpc = cl["p_c"], cl["p_c_err"]
     fig, axs = plt.subplots(
-        1, 3, figsize=(7.0, 2.35), gridspec_kw={"width_ratios": [1, 1, 1.18]}
+        1, 3, figsize=figsize("full", 0.40), gridspec_kw={"width_ratios": [1, 1, 1.18]}
     )
 
-    clean_and_failing(axs, s)
+    clean_and_failing(axs, s, compact=True)
 
     # (c) phase diagram
     ax = axs[2]
@@ -463,19 +461,20 @@ def figure(s: dict[str, Any], out: Path) -> None:
         Line2D([], [], color="0.25", lw=0.7, ls=ls, label=f"$Y_{{{y}}}=Y_{{{x}}}$")
         for (x, y), ls in (((6, 8), ":"), ((8, 10), "--"), ((10, 12), "-."))
     ]
-    ax.legend(handles=handles, loc="center right", fontsize=5.5, frameon=True,
-              framealpha=0.85, edgecolor="none", handlelength=2.2)  # fmt: skip
+    sizes = axs[0].get_legend_handles_labels()[0]
+    fig.legend(handles=sizes + handles, loc="outside lower center", ncol=4,
+               frameon=False, handlelength=2.2, columnspacing=1.2)  # fmt: skip
     ax.set_yscale("log")
     ax.set_ylim(kk.min() * 0.92, kk.max() * 1.09)
     ax.set_xlim(pp.min(), pp.max())
     ax.set_xlabel("$p$")
     ax.set_ylabel("shots per input $K$")
-    ax.set_title("(c) phase diagram", fontsize=8, loc="left")
+    ax.set_title("(c) phase diagram", loc="left")
     ax.text(
         0.104,
         2.0,
         "mixed\n" + r"$\Delta_2>0$",
-        fontsize=6.5,
+        fontsize=FSS,
         color="#67001f",
         linespacing=1.0,
     )
@@ -483,35 +482,25 @@ def figure(s: dict[str, Any], out: Path) -> None:
         0.19,
         2.0,
         "pure\n" + r"$\Delta_2\to0$",
-        fontsize=6.5,
+        fontsize=FSS,
         color="#053061",
         linespacing=1.0,
     )
-    ax.text(0.235, 1.12, "(a)", fontsize=6.5, ha="right", va="bottom")
-    box = {"boxstyle": "round,pad=0.2", "fc": "white", "ec": "none", "alpha": 0.8}
-    ax.text(0.236, 95, "small $N$ reach the\nrank / min-cut regime\n"
-            + r"($\lambda_N\lesssim\bar\mu$, $R^2\propto2^C$)", fontsize=5.8,
-            ha="right", va="top", linespacing=1.0, bbox=box)  # fmt: skip
-    ax.text(0.102, 1.25, r"$\Delta_2$ regime, $\lambda\gg\bar\mu$", fontsize=5.8,
-            va="bottom", bbox=box)  # fmt: skip
+    ax.text(0.235, 1.12, "(a)", fontsize=FSS, ha="right", va="bottom")
+    # The rank (min-cut) regime at large K and the Delta_2 regime at small K
+    # are named in the caption: at the size of the text there is no room here.
     cb = fig.colorbar(m, ax=ax, pad=0.02)
-    cb.set_label(r"$\partial Y/\partial N$, $N=6$-$12$", fontsize=7)
-    cb.ax.tick_params(labelsize=6)
+    cb.set_label(r"$\partial Y/\partial N$, $N=6$--$12$")
 
-    fig.tight_layout(pad=0.3, w_pad=0.9)
-    out.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out / "fig_r2_transition.pdf", dpi=300)
-    fig.savefig(out / "fig_r2_transition.png", dpi=250)
+    save_report_figure(fig, out / "fig_r2_transition.pdf", png=True)
     plt.close(fig)
 
 
 def two_panels(s: dict[str, Any], out: Path) -> None:
     """Full-width figure: (a) K = 1 crossing and (b) K huge, no crossing."""
-    fig, axs = plt.subplots(1, 2, figsize=(7.0, 2.6))
+    fig, axs = plt.subplots(1, 2, figsize=figsize("full", 0.36))
     clean_and_failing(axs, s)
-    fig.tight_layout(pad=0.3, w_pad=1.2)
-    fig.savefig(out / "fig_r2_k1_vs_kbig.pdf", dpi=300)
-    fig.savefig(out / "fig_r2_k1_vs_kbig.png", dpi=250)
+    save_report_figure(fig, out / "fig_r2_k1_vs_kbig.pdf", png=True)
     plt.close(fig)
 
 
@@ -524,7 +513,7 @@ def phase_diagram(s: dict[str, Any], out: Path) -> None:
     kk, pp = np.array(hm["K"]), np.array(hm["p"])
     z = np.array(hm["slope_dY_dN"])
     vmax = float(np.nanpercentile(np.abs(z), 97))
-    fig, ax = plt.subplots(figsize=(5.6, 2.8))
+    fig, ax = plt.subplots(figsize=figsize("column", 1.0))
     m = ax.pcolormesh(pp, kk, z, cmap="RdBu", shading="nearest", rasterized=True,
                       norm=TwoSlopeNorm(0.0, vmin=-vmax, vmax=vmax))  # fmt: skip
     ax.contour(pp, kk, z, levels=[0.0], colors="k", linewidths=1.3)
@@ -541,13 +530,12 @@ def phase_diagram(s: dict[str, Any], out: Path) -> None:
     ax.set_xlabel("$p$")
     ax.set_ylabel("shots per input $K$")
     box = {"boxstyle": "round,pad=0.3", "fc": "white", "ec": "none", "alpha": 0.85}
-    ax.text(0.118, 3.0, "Mixed\nno inference", fontsize=7.5, color="#67001f",
+    ax.text(0.118, 3.0, "Mixed\nno inference", fontsize=FS, color="#67001f",
             ha="center", va="center", linespacing=1.15, bbox=box)  # fmt: skip
-    ax.text(0.208, 3.0, "Pure\ninference", fontsize=7.5, color="#053061",
+    ax.text(0.208, 3.0, "Pure\ninference", fontsize=FS, color="#053061",
             ha="center", va="center", linespacing=1.15, bbox=box)  # fmt: skip
     cb = fig.colorbar(m, ax=ax, pad=0.02)
-    cb.set_label(r"$\partial Y/\partial N$ ($N=6$-$12$)", fontsize=7)
-    cb.ax.tick_params(labelsize=6)
+    cb.set_label(r"$\partial Y/\partial N$ ($N=6$--$12$)")
     handles = (
         [Line2D([], [], color="k", lw=1.3, label=r"$\partial Y/\partial N=0$")]
         + [
@@ -567,18 +555,15 @@ def phase_diagram(s: dict[str, Any], out: Path) -> None:
             )  # fmt: skip
         ]
     )
-    fig.subplots_adjust(left=0.09, right=0.84, bottom=0.15, top=0.97)
-    fig.legend(handles=handles, loc="center left", bbox_to_anchor=(0.86, 0.5),
-               frameon=False, fontsize=7, handlelength=2.4,
-               labelspacing=0.8)  # fmt: skip
-    fig.savefig(out / "fig_r2_phase_diagram.pdf", dpi=300, bbox_inches="tight")
-    fig.savefig(out / "fig_r2_phase_diagram.png", dpi=250, bbox_inches="tight")
+    fig.legend(handles=handles, loc="outside lower center", ncol=2, frameon=False,
+               handlelength=2.4, columnspacing=1.0)  # fmt: skip
+    save_report_figure(fig, out / "fig_r2_phase_diagram.pdf", png=True)
     plt.close(fig)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pc-runs", type=Path)
+    parser.add_argument("--i2-runs", type=Path)
     parser.add_argument("--born-runs", type=Path)
     parser.add_argument("--moments", type=Path)
     parser.add_argument("--out", type=Path, default=OUT)
@@ -588,9 +573,9 @@ def main() -> None:
     if args.plot_only:
         summary = json.loads(path.read_text())
     else:
-        if args.pc_runs is None or args.born_runs is None or args.moments is None:
-            parser.error("--pc-runs, --born-runs and --moments are needed")
-        summary = analyse(args.pc_runs, args.born_runs, args.moments)
+        if args.i2_runs is None or args.born_runs is None or args.moments is None:
+            parser.error("--i2-runs, --born-runs and --moments are needed")
+        summary = analyse(args.i2_runs, args.born_runs, args.moments)
         args.out.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(summary, indent=1))
     figure(summary, args.out)

@@ -65,6 +65,7 @@ commands and every option of the launchers.
 | [`haar_collapse_map/`](haar_collapse_map/README.md) | exact `W(m)` and `Delta` on the periodic Haar brickwork, `N = 4` to 12: crossings, collapse and `(p_c, nu)` quality map | does `Delta` recover the literature Haar `p_c` and `nu` (#348) |
 | [`bipartite_entropy/`](bipartite_entropy/README.md) | entanglement profile `S(l)` and `I3` of the references after the full readout (Clifford `N = 16`-256, Haar backward trajectories `N = 8`-20): crossings, collapse, `(p_c, nu)` quality map, `alpha(p)` | does the bipartite entropy of the effect dictionary give the same `p_c`, `nu` as `Delta` (#358) |
 | [`symmetry_regimes/`](symmetry_regimes/README.md) | QELM on the state, on `M` and on both, and Bayes on `M`, for six gate families (Haar, Clifford, U(1), Z2, dipole, diagonal), four encodings and the Z or X label of `R` | which tasks put the label in the state, which in the record (#311) |
+| [`z2_parity/`](z2_parity/README.md) | global parity of a monitored Z2-symmetric brickwork, exact Bayes decoder that knows `U` vs ridge on `M`, `N = 4` to 16, crossings, collapse, learning time, `I3` of the same circuits | Z2 analogue of charge sharpening: does a decoder that knows the circuit see a transition (#433) |
 | [`charge_variance/`](charge_variance/README.md) | per-trajectory `Var(Q)` from the final U(1) state, linear / two-point / quadratic readouts | can a readout of the state probe charge sharpening (#299) |
 | [`QELM_S/`](QELM_S/README.md) | entanglement entropy and phase label, TFIM vs Floquet / Haar / U(1) | Floquet vs continuous, phase classification (task 1C) |
 | [`diagnostics/`](diagnostics/README.md) | chaos and locality of every reservoir | why a reservoir shows the MIPT or not |
@@ -2025,6 +2026,72 @@ uv run python experiments/synthetic_tasks/analyse.py \
     --born-runs experiments/born_budget/runs
 ```
 
+## `reference_bayes/` — reference qubit read by a Bayesian decoder that knows the circuit (#432)
+
+Periodic Haar brickwork of #407 (gates and measured sites fixed per circuit),
+a hidden bit `Q` written on the middle site after `t0 = 2N` scrambling
+half-layers, then `T = 2N` more; the exact decoder computes
+`P(m | Q, U)` for both `Q` (the Bell-pair reference qubit `R`). Outputs: entropy
+and purity of `R`, Bayes accuracy from `K` records. See
+`reference_bayes/README.md`.
+
+```bash
+uv run python experiments/reference_bayes/run.py --sizes 4 6 8 10 12 \
+    --circuits 1000 600 400 200 64 --chunk 8 --out RUNS        # about 1 h on 4 cores
+uv run python experiments/reference_bayes/run.py --sizes 14 --circuits 24 --chunk 2 \
+    --ps 0.11 0.13 0.15 0.16 0.17 0.18 0.19 0.20 0.21 0.23 0.25 --out RUNS  # about 1 h 15
+uv run python experiments/reference_bayes/run.py --sizes 4 6 8 10 \
+    --circuits 600 400 200 100 --t0 0 --out RUNS_T0ZERO          # Dehghani protocol
+uv run python experiments/reference_bayes/analyse.py --runs RUNS \
+    --out experiments/reference_bayes/figures
+```
+
+`run.py` skips the `(N, p)` files already written, so an interrupted sweep
+resumes where it stopped.
+
+## `z2_parity/` — learnability of the parity in Z2-symmetric circuits (#433)
+
+Global parity `prod_i Z_i` of a monitored brickwork of parity-conserving gates,
+read by the exact Bayes decoder that knows the circuit, and by a ridge on
+`vec(M)`. See `z2_parity/README.md`. Each run writes one JSON per circuit
+(resumable); `analyse.py` writes the figures and `summary.json`.
+
+```bash
+uv run python experiments/z2_parity/run.py --N 4 6 8 10 --seeds 8 --n-traj 1000
+uv run python experiments/z2_parity/run.py --N 12 --seeds 8 --n-traj 500
+uv run python experiments/z2_parity/run.py --N 14 --seeds 8 --n-traj 300   # ~20 min on 4 cores
+uv run python experiments/z2_parity/run.py --N 16 --seeds 6 --n-traj 160   # ~70 min on 4 cores
+uv run python experiments/z2_parity/analyse.py --runs outputs/z2_parity
+```
+
+## `parity_decoder/` — parity of a basis input with a circuit-aware decoder (#430)
+
+Parity of a uniform basis-state input decoded from `K` records by the exact Bayes
+posterior `prod_k <x|e_{m_k}|x>` (and by the linear decoder of #418 in the `Z`
+subspace), with and without unmeasured scrambling layers before the monitored
+ones; crossings of the Bayes accuracy at `K = 2N`, of the Shannon information of
+one record and of `Y` of the `Z` strings. See `parity_decoder/README.md`.
+
+```bash
+experiments/parity_decoder/run.sh            # about 6 h on 4 cores, resumable
+uv run python experiments/parity_decoder/analyse.py
+uv run python experiments/parity_decoder/collapse.py --quantity "bayes_acc|2N" I1 Y_Z
+## `pauli_probes/` — isotropic tomography with single-Pauli probes (#435)
+
+The flat-task learnability of `synthetic_tasks/` with the Haar pure inputs replaced
+by the finite ensemble of mixed states `(I ± P_a) / 2^N` (uniform non-identity Pauli
+string, uniform sign), matched ridge `lambda = (4^N - 1)/K`; Monte Carlo with exact
+Born shots of the probes and the exact formula with `sigma^2 = 1/(4^N - 1)`. See
+`pauli_probes/README.md`.
+
+```bash
+uv run python experiments/pauli_probes/run.py --n 4 --circuits 128 --probes 64
+uv run python experiments/pauli_probes/run.py --n 6 --circuits 24 --probes 32
+uv run python experiments/pauli_probes/run.py --n 8 --circuits 6 --probes 16 \
+    --shots 1 4 16 64                                    # about 1 h on 4 cores
+uv run python experiments/pauli_probes/analyse.py --runs outputs/pauli_probes/runs \
+    --born-runs /path/to/born-budget-407/runs \
+    --moments /path/to/transition-map-416/moments
 ## `product_encoding/` — does a product (angle) encoding see the transition? (#434)
 
 Exact Pauli spectrum of the effect of the #392/#407 Haar circuit (`T = 4N`, no
@@ -2069,4 +2136,89 @@ R=experiments/symmetric_cluster/run.py
 for cut in ps0 pt0 pu03; do OMP_NUM_THREADS=1 uv run python $R --cut $cut --n 32 --samples 600; done
 OMP_NUM_THREADS=1 uv run python $R --cut grid --n 64 --samples 200 --ratios 2
 uv run python experiments/symmetric_cluster/analyse.py
+```
+
+## `blackbox_k1/` — black-box one-shot training against the exact `R^2(K=1)` (#442)
+
+The QELM readout trained from `S` input states with one shot each (state-prior online
+training of Romancino et al., one-hot record readout; ridge on parities of at most `k`
+record bits; pair estimate), never using `E_m` or `J`, against the exact one-shot
+score and the depth gain `G` of #438. It reaches the exact value only for
+`S ≈ 30-100 x 4^N x 2^{H_2(record)}` (pair estimate: `≈ 20 x 2^{H_2}`), so the check
+is possible at `N = 4` (and `N = 6` at small `p T`). See `blackbox_k1/README.md`.
+
+```bash
+OMP_NUM_THREADS=1 uv run python experiments/blackbox_k1/run.py --n 4 --circuits 12 \
+    --s-max 20 --parity 1 2 --workers 3                       # about 3 h on 4 cores
+OMP_NUM_THREADS=1 uv run python experiments/blackbox_k1/run.py --n 6 \
+    --p 0.08 0.16 0.24 0.32 --circuits 4 --s-min 10 --s-max 19 --parity 1 --records 200
+uv run python experiments/blackbox_k1/analyse.py
+```
+
+## `amplitude_encoding/` — real against complex amplitude encoding, no pre-scrambling (#455)
+
+Record purity `W(m)` and transpose overlap `Q(m) = 2^N Tr[rho_m rho_m^T] - 1` of the
+#392/#407 circuit (`T = 4N`, no final readout), Haar `N = 4-10` and Clifford
+`N = 16-256`. The complex amplitude encoding reads `E[W] / (2^N - 1)` (the 2-design
+limit of #454) and the real one `(W + Q) / 2`. Answer: both see the bulk transition
+without `V`, with the `(p_c, nu)` of the purity; the missing odd-`Y` strings of the real
+encoding cost only `O(2^-N)`. See `amplitude_encoding/README.md`.
+
+```bash
+for n in 4 6 8; do uv run python experiments/amplitude_encoding/run.py --model haar --n $n; done
+uv run python experiments/amplitude_encoding/run.py --model haar --n 10 --samples 400   # about 40 min on 4 cores
+for n in 16 32 64 128; do uv run python experiments/amplitude_encoding/run.py --model clifford --n $n; done
+uv run python experiments/amplitude_encoding/run.py --model clifford --n 256 --samples 200  # about 20 min
+uv run python experiments/amplitude_encoding/analyse.py
+## `prescrambled_encoding/` — product encoding + unmonitored pre-scrambling `V` (#453)
+
+The uniform-Bloch (or dense-angle) product encoding of #434, followed by `2N`
+unmeasured half-layers `V` before the monitored circuit. With `V` the one-shot
+`R^2` crosses and collapses at the bulk transition (Clifford `N = 16-128`:
+`p_c = 0.1610 ± 0.0003`, `nu = 1.44 ± 0.02`), but it equals the mean record purity
+within 0.1-1 % for each fixed `V`: `V` turns the task into the isotropic one, at a raw
+signal `~3^-N`. See `prescrambled_encoding/README.md`.
+
+```bash
+R="uv run python experiments/prescrambled_encoding/run.py"
+for n in 16 32 64 128; do                                    # about 2.5 h on 4 cores
+  X=""; [ $n = 16 ] && X="--exact-rank 16"
+  $R --model clifford --n $n $X                              # fresh V per circuit
+  for s in 0 1 2; do $R --model clifford --n $n --v fixed --v-seed $s $X; done
+  $R --model clifford --n $n --depth 0 $X                    # no V
+done
+for n in 4 6 8; do                                           # Haar, exact effects
+  $R --model haar --n $n
+  for s in 0 1 2; do $R --model haar --n $n --v fixed --v-seed $s; done
+  $R --model haar --n $n --depth 0
+done
+for d in 1 2 4 8 32; do $R --model haar --n 8 --depth $d --p 0.10 0.17 0.25; done
+$R --model haar --n 10
+$R --model haar --n 10 --v fixed --v-seed 0 --samples 100
+$R --model haar --n 10 --depth 0 --samples 100
+uv run python experiments/prescrambled_encoding/analyse.py
+## `sign_classification/` — one-shot sign classification of an isotropic observable (#451)
+
+Binary task `y = sgn <psi|O|psi>`, global 2-design inputs (Haar or stabilizer), one
+shot, sign of the LMMSE prediction. Exact accuracy from the Kraus operator along Born
+records, compared with Sheppard's formula on `R^2(K=1)` and with the direct
+experiment (`N` = 4-8). Then the depth gain of the accuracy, rescaled by
+`pi (2^N + 1)`, from Clifford samples of `Delta` with FSS (`N` = 16-128). See
+`sign_classification/README.md`.
+
+```bash
+R="uv run python experiments/sign_classification/run.py"; export OMP_NUM_THREADS=1
+$R exact --n 4 --circuits 10000; $R exact --n 6 --circuits 4000         # 1 + 4 min
+$R exact --n 4 --gate haar --circuits 10000; $R exact --n 6 --gate haar --circuits 4000
+$R direct --n 4 --inputs haar --circuits 1600 --states 500 --p 0.03 0.09 0.15 0.21 0.3 0.39
+$R direct --n 4 --inputs stabilizer --circuits 1600 --states 500 --p 0.03 0.09 0.15 0.21 0.3 0.39
+$R exact --n 8 --circuits 1200; $R exact --n 8 --gate haar --circuits 800   # 20 + 14 min
+for spec in 16:4000 32:2000 64:1000 128:300; do                              # 3, 5, 10, 17 min
+  uv run python experiments/depth_gain/run.py --n ${spec%%:*} --circuits ${spec##*:} \
+      --ratios 2 4 --workers 2 --out outputs/sign_classification/stim
+done
+uv run python experiments/sign_classification/analyse.py
+# report figures (PDF): Clifford N = 16-128, Haar N = 4-12 from the Delta_2 samples of #378
+uv run python experiments/sign_classification/report.py \
+    --haar-runs /mnt/project-files/pc-nu-no-readout/runs
 ```
