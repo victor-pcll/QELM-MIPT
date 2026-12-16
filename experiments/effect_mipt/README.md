@@ -413,6 +413,15 @@ The growth is close to `N^2.5` here; it is linear in depth, not quadratic.
 Average `Delta = N - k` (or `k`), not `W = 2^k - 1`: the mean of `2^k` is
 set by the rare circuits with the largest `k`.
 
+![stim and IBM path](figures/stim_ibm_overview.png)
+
+**Figure 9.** (a) `k` from `stim_minimal` against `dense_weight_bits`, 225
+circuits, three records each. (b) `<N - k>` from `stim_minimal`, periodic
+brickwork, `2N` half-layers, crossing at the literature `p_c = 0.16`.
+(c) Reference-qubit score, noiseless and with the `FakeFez` noise model
+(table below). (d) Cost per trajectory. Drawn by `plot_stim_ibm.py` from
+local outputs (data in the project files, not in the repository).
+
 **`ibm_reference_qubit.py`** is a hardware experiment that uses the
 outcomes. `W(m)` itself cannot be measured by running the chip once and
 "reconstructing" it, since the outcomes do not enter it. The script runs
