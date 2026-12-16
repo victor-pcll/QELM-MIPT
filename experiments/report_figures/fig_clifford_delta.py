@@ -52,7 +52,7 @@ pc, dpc = fr["p_c"], fr["p_c_err"]
 ax.axvspan(pc - dpc, pc + dpc, color="0.6", alpha=0.35, lw=0)
 ax.axvline(pc, color="0.35", lw=0.7, ls="--")
 ax.set_xlabel("$p$")
-ax.set_ylabel(r"$\overline{\Delta}_2$")
+ax.set_ylabel(r"$\overline{S}_2$")
 ax.set_xlim(0.095, 0.245)
 ax.set_xticks([0.125, 0.15, 0.175, 0.2, 0.225])
 ax.set_yscale("log")

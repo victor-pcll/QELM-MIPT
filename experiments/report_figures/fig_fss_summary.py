@@ -32,7 +32,7 @@ RES = json.load(open(HERE / "fig_pc_nu_all.json"))
 DARK = "#08306b"
 BL = plt.get_cmap("Blues")
 STYLE = {
-    "delta": dict(marker="o", color=BL(0.85), label=r"$\Delta_2$"),
+    "delta": dict(marker="o", color=BL(0.85), label=r"$S_2$"),
     "i3": dict(marker="v", color=BL(0.55), label=r"$I_3$"),
 }
 
