@@ -151,3 +151,19 @@ parities `k = 1, 2`.
 
 `run.py` resumes: circuits already in the output file are skipped. At `p >= 0.24` the
 `N = 4` runs used `--circuits 6`.
+
+## Report figure (#471)
+
+    uv run python experiments/blackbox_k1/report_figure.py --runs <runs> \
+        --trace-summary <trace-cost summary.json> --out figures/report
+
+`fig_bound_cost.pdf`, one column of the report. (a) Samples per circuit against `N`
+(Haar `p = 0.16`, `T = 4N`): records needed to evaluate the bound to 10 % from the
+effects `E_m` (trace-cost runs of #465, `p = 0.15`; Clifford: exact from one record)
+against the training states a one-hot readout needs to reach 90 % of the bound
+(open markers: largest `S` run and the fraction reached, measured; stars: `S_90`
+derived from the master curve of (b) and the measured `H_2`). (b) Fraction of the
+bound reached by the trained readout against `S / (d^2 2^{H_2(m)})`, every `p` and
+both depths (filled `T = 4N`, open `T = 2N`), with the logistic fit
+`x^a / (x^a + x_0^a)` of the `N = 4` points (`x_0 = 3.8`, `a = 0.71`, `x_90 = 83`).
+`fig_bound_cost.json` holds every number of the figure.
