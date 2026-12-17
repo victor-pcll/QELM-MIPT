@@ -126,10 +126,21 @@ finite-size-scaling analysis needs (Clifford, literature circuit, `2N`
 half-layers, `E[S_2]` curves, `p = 0.12-0.20`, 400-600 circuits per point,
 150 resamplings); `cost_figure.py` draws both.
 
-**Time per record (measured).** Haar (Kraus operator, `~4^N`): `5e-5 s`
-(`N = 4`), `1.3e-3` (6), `0.028` (8), `0.57` (10), `23 s` (12); memory
-`16 4^N` bytes, 64 GB at `N = 16`. Clifford (stim): `4e-4 s` (`N = 4`),
-`2.9e-3` (16), `0.066` (64), `0.47` (128), `4.4 s` (256).
+**Cost per record: complexity (derived) and time (measured).** The
+machine-independent cost of an analysis is the number of records, 9 values
+of `p` x `C` circuits per size (one record per circuit), times the cost of
+one record. Times are one core of an Intel Xeon at 2.30 GHz (cloud VM),
+NumPy and stim 1.16, `T = 4N`, `p = 0.10`; they only give the scale.
+
+| | cost of one record (derived) | growth (measured) | time per record (measured) | memory |
+|---|---|---|---|---|
+| Haar, Kraus operator | `O(N^2 4^N)` for the `2 N^2` gates on a `2^N x 2^N` matrix, plus `O(8^N)` for `K K^dagger` | x4.5-4.6 per added qubit (`N = 6-10`), x6.4 (`10 -> 12`) | `5e-5 s` (`N = 4`), `1.3e-3` (6), `0.028` (8), `0.57` (10), `23 s` (12) | `16 4^N` B: 64 GB at `N = 16` |
+| Clifford, stim on Bell pairs | `O(N^3)` bit operations for the `2 N^2` gates, plus `O(p N^4)` for the measurements, on 64-bit words | `N^1.8` (16-32), `N^2.7` (32-64), `N^3.2` (128-256) | `4e-4 s` (`N = 4`), `2.9e-3` (16), `0.066` (64), `0.47` (128), `4.4 s` (256) | `O(N^2)` bits |
+
+| target | records per size (Clifford, measured `C`) | records per size (Haar, inferred `C`) | Clifford `N = 16-128` | Haar `N = 6-10` |
+|---|---|---|---|---|
+| `p_c` to `± 0.005` | 9 x 50 = 450 | 9 x 20 = 180 | ~4 min | ~2 min |
+| `nu` to `± 0.1` | 9 x 200 = 1800 | 9 x 53 = 477 | ~16 min | ~5 min |
 
 **Circuits per point for `p_c` and `nu` (measured, Clifford, `figures/fss_budget.json`).**
 Spread over resamplings of `C` circuits per `(N, p)`:
