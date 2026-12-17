@@ -118,6 +118,63 @@ estimator is at `0.01-0.04` (Haar) or 0 (Clifford). Points with
 `2^{S_2} > 32` tasks are under-sampled (grey crosses): the rare large `X` are
 not seen, and only the derived law is quoted there.
 
+## Total cost: circuits, records and classical time (follow-up)
+
+`timing.py` measures the classical time of one record's `W(m)` (one core,
+`T = 4N`, `p = 0.10`); `fss_budget.py` measures how many circuits per point a
+finite-size-scaling analysis needs (Clifford, literature circuit, `2N`
+half-layers, `E[S_2]` curves, `p = 0.12-0.20`, 400-600 circuits per point,
+150 resamplings); `cost_figure.py` draws both.
+
+**Time per record (measured).** Haar (Kraus operator, `~4^N`): `5e-5 s`
+(`N = 4`), `1.3e-3` (6), `0.028` (8), `0.57` (10), `23 s` (12); memory
+`16 4^N` bytes, 64 GB at `N = 16`. Clifford (stim): `4e-4 s` (`N = 4`),
+`2.9e-3` (16), `0.066` (64), `0.47` (128), `4.4 s` (256).
+
+**Circuits per point for `p_c` and `nu` (measured, Clifford, `figures/fss_budget.json`).**
+Spread over resamplings of `C` circuits per `(N, p)`:
+
+| sizes | `C` | `p_c` (collapse) | `nu` | crossing of the two largest |
+|---|---|---|---|---|
+| 16, 32, 64 | 50 | 0.161 ± 0.007 | 1.24 ± 0.15 | 0.163 ± 0.005 |
+| 16, 32, 64 | 200 | 0.158 ± 0.005 | 1.20 ± 0.11 | 0.162 ± 0.004 |
+| 16, 32, 64, 128 | 20 | 0.165 ± 0.004 | 1.43 ± 0.17 | 0.162 ± 0.004 |
+| 16, 32, 64, 128 | 50 | 0.165 ± 0.004 | 1.41 ± 0.13 | 0.162 ± 0.003 |
+| 16, 32, 64, 128 | 100 | 0.164 ± 0.003 | 1.41 ± 0.11 | 0.162 ± 0.002 |
+| 16, 32, 64, 128 | 200 | 0.164 ± 0.002 | 1.40 ± 0.08 | 0.162 ± 0.001 |
+| 16, 32, 64, 128 | 400 | 0.163 ± 0.002 | 1.38 ± 0.06 | 0.162 ± 0.001 |
+
+- `p_c` to `± 0.005` takes 20-50 circuits per point; `nu` to `± 0.1` about
+  100 (four sizes) to 200 (three sizes). Below about 20 circuits the crossing is biased low (0.150 at
+  `C = 5`, sizes 16-64).
+- Adding `N = 128` moves the full-data collapse from `p_c = 0.157`,
+  `nu = 1.17` (sizes 16-64) to `0.163`, `nu = 1.36` (sizes 16-128): the shift is larger than
+  the statistical spread at `C = 400`. Beyond a few hundred circuits the
+  error on `nu` is set by the sizes and the window in `p`, not by `C`.
+- A relative error of 1 % on `E[W]` (about `5 10^3` circuits per point) is
+  not needed: `C = 100` is about 7 % on `E[W]`.
+
+![cost](figures/cost_C_S.png)
+
+`cost_C_S.png` (`cost_figure.py`). (a) `N = 8`, `p = 0.10`: pairs `(C, S)`
+that give 5 % on `E[W]`, from the variances of the runs above; dots: optimum
+`S = 1` when a new circuit is free; stars: optimum `S* = sqrt(kappa V_shot /
+V_circ)` if a new circuit costs `kappa = 10^3` records (assumed, a hardware
+job). (b) Classical time of one size of an FSS analysis, 9 values of `p` ×
+`C` circuits × one record, with `C` from the table (Clifford, measured) and
+for Haar the Clifford `C` times 0.26, the measured ratio of the
+circuit-to-circuit variance of `S_2` at `N = 8` (inferred), at least 20.
+Totals: Clifford `N = 16-128`, about 16 min (`nu`) and 4 min (`p_c`); Haar
+`N = 6-10`, about 5 min (`nu`), where finite-size drift, not `C`, limits
+`nu`.
+
+```bash
+uv run python experiments/trace_cost/timing.py --out DIR/timing.json
+uv run python experiments/trace_cost/fss_budget.py run --out DIR/fss.json
+uv run python experiments/trace_cost/fss_budget.py analyse --data DIR/fss.json --out DIR/fss_budget.json
+uv run python experiments/trace_cost/cost_figure.py --runs DIR --timing DIR/timing.json --out DIR/cost_C_S.png
+```
+
 ## What is measured and what is inferred
 
 - Measured: every variance, design error and number in the tables above, on
@@ -134,7 +191,7 @@ not seen, and only the derived law is quoted there.
 - `T = 4N`, no final readout, one geometry; Haar `N <= 8` (8 circuits only for
   the long runs at `N = 8`).
 - `W(m)` needs the effect of the record: a classical computation exponential
-  in `N` for Haar (one stabilizer run in Clifford). The cost here counts
-  records, not this post-processing.
+  in `N` for Haar (one stabilizer run in Clifford), timed in the follow-up
+  section above.
 - Only the trace. The full `J_S` (spectrum, `d_eff`) needs `S` above the rank
   `2^C` and is biased at finite `S` (#407).
