@@ -53,8 +53,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from QELM.models.circuits.haar import haar_gate
+from QELM.models.circuits.haar import haar_gate, random_u1_gate
 from QELM.models.circuits.stabilizer import periodic_bonds
+from QELM.models.circuits.symmetric import z2_gate
+
+GATE_FAMILIES = {"haar": haar_gate, "z2": z2_gate, "u1": random_u1_gate}
+"""Two-qubit gate families of :func:`draw_circuit`: Haar ``U(4)``, parity
+conserving (:func:`z2_gate`, #433) and charge conserving
+(:func:`random_u1_gate`)."""
 
 
 @dataclass(frozen=True)
@@ -78,7 +84,9 @@ class HaarCircuit:
         return len(self.gates)
 
 
-def draw_circuit(n: int, p: float, depth: int, rng: np.random.Generator) -> HaarCircuit:
+def draw_circuit(
+    n: int, p: float, depth: int, rng: np.random.Generator, gates: str = "haar"
+) -> HaarCircuit:
     """Draw the gates and the measured sites of one circuit.
 
     Args:
@@ -86,22 +94,31 @@ def draw_circuit(n: int, p: float, depth: int, rng: np.random.Generator) -> Haar
         p: Measurement probability of each site after each half-layer.
         depth: Number of half-layers ``T``.
         rng: Random generator.
+        gates: Gate family, a key of :data:`GATE_FAMILIES`: ``"haar"`` (the
+            default, the circuit of #407), ``"z2"`` (gates and ``Z``
+            measurements commute with ``prod_i Z_i``) or ``"u1"`` (they
+            commute with ``sum_i Z_i``). The draw order of ``rng`` is the
+            same for every family.
 
     Returns:
-        The :class:`HaarCircuit`.
+        The :class:`HaarCircuit` (the name is kept for every family).
 
     Raises:
-        ValueError: If ``n`` is odd or below 4, or ``depth < 1``.
+        ValueError: If ``n`` is odd or below 4, ``depth < 1`` or ``gates``
+            is unknown.
     """
     if n < 4 or n % 2:
         raise ValueError(f"n must be even and >= 4, got {n}.")
     if depth < 1:
         raise ValueError(f"depth must be positive, got {depth}.")
-    gates = tuple(
-        tuple(haar_gate(rng) for _ in periodic_bonds(n, t)) for t in range(depth)
-    )
+    if gates not in GATE_FAMILIES:
+        raise ValueError(
+            f"gates must be one of {sorted(GATE_FAMILIES)}, got {gates!r}."
+        )
+    draw = GATE_FAMILIES[gates]
+    drawn = tuple(tuple(draw(rng) for _ in periodic_bonds(n, t)) for t in range(depth))
     mask = rng.random((depth, n)) < p
-    return HaarCircuit(n=n, gates=gates, mask=mask)
+    return HaarCircuit(n=n, gates=drawn, mask=mask)
 
 
 def sample_effects(
