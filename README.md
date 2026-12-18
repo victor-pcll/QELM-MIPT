@@ -1,87 +1,107 @@
 # QELM-MIPT
 
-A Python library managed with [uv](https://docs.astral.sh/uv/). Requires Python 3.12 or newer.
+**Seeing the measurement-induced phase transition with a linear readout of the measurement record.**
 
-Longer notes are in [`documentation/`](documentation/README.md): setup, Hydra and `.env`, the project layout, checkpoints, and code quality. The algorithms of the library (simulation, measurements, ridge readout, Fourier framework, finite-size scaling) are described in [`documentation/algorithmes.md`](documentation/algorithmes.md) (in French).
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue.svg)
 
-## Install uv
+When local unitary gates scramble quantum information while local measurements, applied at rate `p`, keep extracting it, a monitored circuit goes through a measurement-induced phase transition (MIPT) at a critical rate `p_c`. Its usual order parameters are nonlinear functions of the state of one trajectory, so measuring them needs post-selection on the measurement record, at a cost exponential in the number of measurements.
+
+This repository treats the monitored circuit as a **quantum extreme learning machine (QELM)**: an eavesdropper sees only the classical record and tries to learn the input state from it with the simplest decoder there is, a linear readout. For inputs drawn from a 2-design, the best linear readout of a single record is also Bayes-optimal, so its score measures learnability itself, and the transition shows up as a learnability transition. The code simulates Haar and Clifford brickwork circuits, computes the Pauli weights of the effects of every record, and extracts `(p_c, ν)` by finite-size scaling.
+
+The figures below are those of the EPFL report.
+
+## The circuit
+
+<p align="center">
+  <img src="documentation/figures/readme/fig_circuit.png" width="520" alt="Monitored brickwork circuit used as a quantum extreme learning machine">
+</p>
+
+The input is an `N`-qubit state `ρ(x)`. Each half-layer of the periodic brickwork of two-qubit gates `U` is followed by a `Z` measurement of each site with probability `p` (red dots). The outcomes `s_j = ±1` form the record `m`; gates and outcomes define the Kraus operator `K_m`, and `m` occurs with probability `Tr[E_m ρ(x)]`, with `E_m = K_m† K_m`. A linear readout of the records gives the prediction `ŷ`, compared with the target `y` through `R²`.
+
+## Results
+
+### Purification of the input
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="documentation/figures/readme/fig_haar_delta.png" alt="Purification entropy Delta_2 in Haar circuits"></td>
+    <td align="center" width="50%"><img src="documentation/figures/readme/fig_clifford_i3.png" alt="Tripartite information I_3 in Clifford circuits"></td>
+  </tr>
+  <tr>
+    <td><b>Haar circuits.</b> Born and circuit average of the Rényi-2 entropy left in the references, <code>Δ₂(m) = N − log₂(1 + W(m))</code>, at <code>T = 4N</code> for <code>N = 4–12</code>. Below <code>p_c</code> the references stay mixed; above it they purify. Inset: data collapse.</td>
+    <td><b>Clifford circuits.</b> Tripartite information <code>I₃</code> of the references for three contiguous quarters, read from the same Pauli weights, at <code>T = 4N</code> for <code>N = 16–512</code>. The curves cross near <code>I₃ ≃ −0.5</code>. Inset: data collapse.</td>
+  </tr>
+</table>
+
+### Single-shot learnability
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="documentation/figures/readme/fig_haar_r2k1.png" alt="Single-shot learnability R^2(K=1) in Haar circuits"></td>
+    <td align="center" width="50%"><img src="documentation/figures/readme/R2_heatmap_N256_green.png" alt="Phase diagram of the Z2xZ2 symmetric circuit read from R^2(K=1)"></td>
+  </tr>
+  <tr>
+    <td><b>Learnability transition.</b> Bayes-optimal single-shot score <code>R²(K=1)/R²_max</code> for all <code>4^N − 1</code> Pauli targets, 2-design inputs, Haar circuits at <code>T = 4N</code>. The score rises from the mixed phase, where the record says almost nothing about the input, to saturation in the pure phase, and the curves cross at <code>p_c</code>.</td>
+    <td><b>Phases of a symmetric circuit.</b> The same score over the phase diagram of the <code>Z₂×Z₂</code>-symmetric monitored Clifford circuit at <code>N = 256</code>. It has three plateaus: <code>0</code> (volume law), <code>1/4</code> (SPT, two edge qubits that no local measurement reads) and <code>1</code> (trivial).</td>
+  </tr>
+</table>
+
+All Haar and Clifford points use 1000 circuits per point, with every observable of a model computed on the same circuits (see [`experiments/report_figures/`](experiments/report_figures/README.md)).
+
+### Critical point and exponent
+
+| Circuit | Observable | Sizes | `p_c` | `ν` |
+| --- | --- | --- | --- | --- |
+| Clifford | `Δ₂` | 64–512 | 0.1603(3) | 1.30(2) |
+| Clifford | `I₃` | 64–512 | 0.1597(3) | 1.18(9) |
+| Clifford | `R²(K=1)` | 64–512 | 0.1600(7) | 1.26(7) |
+| Haar | `Δ₂` | 8–12 | 0.170(5) | 1.54(19) |
+| Haar | `R²(K=1)` | 8–12 | 0.171(5) | 1.60(20) |
+
+The Clifford values agree with the literature (`p_c = 0.1593(5)`, `ν = 1.28(2)`, Gullans and Huse 2020), and the Haar `p_c` agrees with `p_c = 0.17(1)` (Zabalo et al. 2020). With `N ≤ 12`, the Haar exponents are not converged.
+
+## Quick start
+
+The project is managed with [uv](https://docs.astral.sh/uv/) and needs Python 3.12 or newer.
 
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh   # install uv
+uv sync                                            # create .venv with all dependencies
+cp .env.example .env                               # local secrets and paths
+uv run python main.py models=TFIM N=12 evolution.dt=0.05
 ```
 
-Other install options are in the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
-
-## Set up
-
-```bash
-uv sync
-```
+Scientific parameters live in the Hydra configuration under `conf/` and can be overridden from the command line. The report figures are rebuilt with the scripts of [`experiments/report_figures/`](experiments/report_figures/README.md).
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `conf/` | Hydra YAML: `config.yaml` plus groups `models`, `training/{measurements,readout,regression}`, `evaluation`, mirroring `src/QELM/` |
-| `data/` | Local time series and training datasets (gitignored); MNIST is downloaded to `data/mnist/` on first use |
-| `src/QELM/models/` | Hamiltonians and time evolution (transverse-field Ising model, the local Ising chain in a tilted field in continuous time `continuous_tfim_1d.py` of issue #241, Kitaev scaffold), random brickwork circuits in the package `circuits/` (issue #189): `base.py` (`BrickworkCircuit`, gate application), `haar.py` (U(1) and Haar gates), `clifford.py` (Clifford gates), `floquet.py` (the local Floquet Ising chain of Skinner, Ruhman and Nahum 2019, issue #239) |
-| `src/QELM/physics/` | Quantum primitives: Pauli matrices and site operators |
-| `src/QELM/encoding/` | Initial-state encodings (renamed from `embedding/`, issue #197) (`Encoding` base, ancilla + charge-sector state, angle encoding `RotationEncoding` of a static input, and the product encodings of issue #196: `AngleEncoding`, `DenseAngleEncoding`, `UniformBlochEncoding`, `GeneralEncoding`) |
-| `src/QELM/datasets/` | Static classification datasets: MNIST and scikit-learn's 8x8 digits as a task between a few chosen digits, and their PCA to rotation angles (`AngleEncoder`) |
-| `src/QELM/training/` | Measurements, feature extraction and readout fitting (`LinearReadout` scaffold, `RidgeReadout` closed-form ridge regression, `alpha = 0` for the unregularized minimum-norm fit) |
-| `src/QELM/evaluation/` | Metrics, entropies, the learnability and charge-sharpening statistics, the double-descent sweep (`double_descent.py`), the scores of the entropy-prediction task (`entropy_regression.py`, issue #230), the crossings and data collapse of the entropy curves (`finite_size.py`, issue #239), the reference qubit of the purification task (`purification.py`, issue #247), plot scaffolds |
-| `src/QELM/utils/plots/` | Plotting helpers shared by the scripts and the notebooks: one style (no grid, closed box, large titles), sweep curves, reference overlays, `save_figure` (figure and its data in the run's output folder), and the report style `report.py` (figures at the column or text width of the EPFL report, text at 9 pt in Computer Modern, issue #457) |
-| `notebooks/benchmarks/` | Benchmark notebooks: reproductions of published figures (learnability, Barratt et al. 2022, Fig. 2b and 2c; charge sharpening, Agrawal et al. 2024, Fig. 7) |
-| `notebooks/results/` | Notebooks producing new results (TFIM reservoir, QELM on the measurement record M, double descent on MNIST) |
-| `experiments/` | One folder per experiment, each with its Python script and its bash launcher: `example/` (the `run_experiment.py` template and `test_experiment.sh`), `projective/`, `QELM_Z/`, `QELM_M/`, `QELM_Q/`, `charge_sharpening/` (benchmark against Agrawal et al. 2024, Fig. 7), `double_descent/` (double descent of the QELM on MNIST digits, with confusion matrices); `QELM_S/` (prediction of the half-chain entanglement entropy across the MIPT from local measurements, issue #230); `QELM_R/` (purification decoding: a ridge decoder of the record predicts the state of a reference qubit, Haar against Floquet dynamics, issue #247); `scratch/` for local outputs (gitignored) |
-| `main.py` | Entrypoint. Routes `models` → model → training → evaluation |
+| `src/QELM/models/` | Hamiltonians and random brickwork circuits: Haar, U(1), Clifford and Floquet gates (`circuits/`) |
+| `src/QELM/encoding/` | Initial-state encodings of the input |
+| `src/QELM/training/` | Measurements, features and readouts (closed-form ridge regression) |
+| `src/QELM/evaluation/` | Entropies, learnability scores, purification, finite-size scaling and data collapse |
+| `src/QELM/utils/plots/` | Shared plotting style, including the report style |
+| `conf/` | Hydra configuration, mirroring `src/QELM/` |
+| `experiments/` | One folder per experiment, each with its script, launcher and README |
+| `notebooks/` | Benchmarks against published figures, and result notebooks |
+| `documentation/` | Setup, configuration, layout, checkpoints, code quality, and the algorithms (in French) |
+| `main.py` | Entrypoint of the Hydra pipeline |
 
-## Run the pipeline
+More detail is in [`documentation/`](documentation/README.md), and the algorithms (simulation, measurements, ridge readout, Fourier framework, finite-size scaling) are described in [`documentation/algorithmes.md`](documentation/algorithmes.md).
 
-Scientific parameters live in `conf/` and can be overridden from the command line. Secrets and machine-local paths (for example `WANDB_API_KEY`) belong in `.env`, not in YAML. Copy `.env.example` to `.env` for local secrets.
-
-```bash
-cp .env.example .env
-uv run python main.py models=TFIM N=12 evolution.dt=0.05
-```
-
-`models=TFIM` selects `conf/models/TFIM.yaml` and the transverse-field Ising model. `training/regression=ridge` (default) or `training/regression=linear` selects the trainer. `N`, `J`, and `dt` stay in YAML or CLI overrides.
-
-## Notebooks
-
-From the repository root:
-
-```bash
-uv sync
-```
-
-Then open a notebook of `notebooks/benchmarks/` or `notebooks/results/` (see `notebooks/README.md`). `uv sync` installs `ipykernel` and Matplotlib from the dev group, so the kernel can use `.venv`. Each notebook launches its sweep, reads it back and saves every figure with the data it shows in the sweep's folder under `outputs/` (gitignored).
-
-## Data and checkpoints
-
-Code is committed. Large data is not. `.gitignore` excludes `data/`, `outputs/`, and `wandb/`, plus payload formats such as `*.h5`, `*.csv`, and `*.npy`. Create `data/` locally for datasets; that folder is not committed.
-
-Each run saves a checkpoint at the end of training. `uv run python main.py` writes it in Hydra's timestamped directory from `hydra.run.dir`: `outputs/<YYYY-MM-DD>/<HH-MM-SS>/checkpoint.npz`. Without a Hydra job, the file is `<checkpoint.fallback_root>/<uuid>/checkpoint.npz` (`outputs/<uuid>/checkpoint.npz` by default). Set `checkpoint.dir` to choose the directory, and `checkpoint.use_uuid=true` to nest a UUID under it.
-
-DVC can be added later if large HDF5 or CSV files need strict versioning.
-
-## Run tests
+## Tests and code quality
 
 ```bash
 uv run pytest
-```
-
-## Format, lint, and types
-
-```bash
-uv run ruff format
-uv run ruff check
 uv run ruff format --check
+uv run ruff check
 uv run mypy
 ```
 
-Ruff formats and lints. Mypy typechecks the package, `main.py` and `experiments/example/run_experiment.py`. At startup, `main.py` seeds NumPy from `seed` in `conf/config.yaml` (default `42`). Override it with `seed=0`.
+Data and outputs (`data/`, `outputs/`, `wandb/`, `*.h5`, `*.npy`, ...) are not committed. See [`documentation/checkpoints.md`](documentation/checkpoints.md) for where runs and checkpoints are written.
 
-## Develop
+## License
 
-Package code lives in `src/QELM`. Import it as `QELM`. Add a dependency with `uv add`.
+This project is released under the [MIT License](LICENSE).
