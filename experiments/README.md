@@ -2245,3 +2245,22 @@ uv run python experiments/sign_classification/analyse.py
 uv run python experiments/sign_classification/report.py \
     --haar-runs /mnt/project-files/pc-nu-no-readout/runs
 ```
+
+## `trace_cost/` — shots, tasks and circuits needed to reconstruct `Tr J` (#465)
+
+Cost of `Tr J_S = mean of W(m)` for one task x `S` shots, `S` tasks x one shot
+and the splits in between, Haar and Clifford, plus the task-based estimator
+`(2^N + 1) X`. See `trace_cost/README.md`.
+
+```bash
+O=outputs/trace_cost
+uv run python experiments/trace_cost/run.py haar --n 4 --circuits 128 --out $O
+uv run python experiments/trace_cost/run.py haar --n 6 --circuits 64 --out $O
+uv run python experiments/trace_cost/run.py haar --n 8 --circuits 24 --mixed 256 --out $O  # about 75 min
+for n in 4 8 16 32; do uv run python experiments/trace_cost/run.py clifford --n $n --circuits 256 --out $O; done
+uv run python experiments/trace_cost/run.py clifford --n 64 --circuits 128 --out $O
+uv run python experiments/trace_cost/run.py haar-long --n 4 --circuits 64 --tasks 4 --shots 1024 --p 0.10 0.20 0.30 --out $O/long
+uv run python experiments/trace_cost/run.py haar-long --n 6 --circuits 32 --tasks 4 --shots 1024 --p 0.10 0.20 0.30 --out $O/long
+uv run python experiments/trace_cost/run.py haar-long --n 8 --circuits 8 --tasks 2 --shots 512 --p 0.10 0.30 --batch 64 --out $O/long
+uv run python experiments/trace_cost/analyse.py --runs $O --out $O/figures
+```
