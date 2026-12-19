@@ -37,6 +37,12 @@ dev = [
     "ruff>=0.16.8",
     "scipy-stubs>=1.18.1.1",
 ]
+# Optional: Qiskit / IBM Quantum path of experiments/effect_mipt/ibm_reference_qubit.py
+hardware = [
+    "qiskit>=2.2",
+    "qiskit-aer>=0.17",
+    "qiskit-ibm-runtime>=0.40",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

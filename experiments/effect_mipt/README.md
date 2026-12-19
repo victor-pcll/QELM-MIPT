@@ -386,3 +386,74 @@ at large `N`, as they do for Haar circuits, is not settled at `N <= 12`.
   not excluded.
 - The position of the maxima in Figure 4 is read on a grid of step 0.05.
 - `p_c = 0.29 ± 0.02` is read from crossings, with no extrapolation in `N`.
+
+## Minimal stim script and an IBM hardware path (issue #469)
+
+**`stim_minimal.py`** computes `k = log2(1 + W(m))` and `S_2(E_m) = N - k`
+of one record in a few lines of `stim`: the maximally mixed input is
+purified by `N` ancillas, and `N - k` is the system–ancilla entropy of the
+final stabilizer tableau. It is a second, independent implementation of
+`dense_weight_bits`. `tests/test_stim_minimal.py` checks that both give the
+same `k` (N = 6, 12, 24; p = 0.1, 0.16, 0.3; three different records per
+circuit) and that `k` equals `log2(1 + W)` from the explicit Pauli
+coefficients of `E_m` (N = 4, 6, three Born-drawn records each).
+
+```bash
+uv run python experiments/effect_mipt/stim_minimal.py --n 16 --p 0.16
+```
+
+Cost per trajectory at `2N` half-layers, `p = 0.16`, one core (measured):
+
+| N | 32 | 64 | 128 | 256 |
+|---|---|---|---|---|
+| `stim_minimal` (2N qubits) | 32 ms | 0.13 s | 0.65 s | 4.1 s |
+| `dense_weight_bits` (no ancilla) | 10 ms | 40 ms | 0.32 s | 2.6 s |
+
+The growth is close to `N^2.5` here; it is linear in depth, not quadratic.
+Average `Delta = N - k` (or `k`), not `W = 2^k - 1`: the mean of `2^k` is
+set by the rare circuits with the largest `k`.
+
+![stim and IBM path](figures/stim_ibm_overview.png)
+
+**Figure 9.** (a) `k` from `stim_minimal` against `dense_weight_bits`, 225
+circuits, three records each. (b) `<N - k>` from `stim_minimal`, periodic
+brickwork, `2N` half-layers, crossing at the literature `p_c = 0.16`.
+(c) Reference-qubit score, noiseless and with the `FakeFez` noise model
+(table below). (d) Cost per trajectory. Drawn by `plot_stim_ibm.py` from
+local outputs (data in the project files, not in the repository).
+
+**`ibm_reference_qubit.py`** is a hardware experiment that uses the
+outcomes. `W(m)` itself cannot be measured by running the chip once and
+"reconstructing" it, since the outcomes do not enter it. The script runs
+the reference-qubit probe (one encoded qubit, as in Figure 6) as a Qiskit
+dynamic circuit, with mid-circuit `Z` measurements and the reference read
+in a random Pauli basis. Each shot is decoded by replaying the circuit in
+stim with the chip's outcomes forced and comparing the predicted Pauli
+eigenstate of the reference with its measured bit (module docstring). The
+mean score is `1 - <S_R>` without noise. With the noiseless Aer simulator it
+matches stim exactly. Open brickwork, reference on site 0, `N` scrambling
+half-layers, `2N` measured half-layers, 20 circuits × 3 bases × 300 shots
+per point, noise model of the fake Heron r2 backend `FakeFez` (median CZ
+error 3.9e-3, readout 7.6e-3), in `figures/ibm_reference_fake_fez_N*.json`:
+
+| p | 0.05 | 0.15 | 0.3 | 0.6 |
+|---|---|---|---|---|
+| N = 4, noiseless | 0.15 | 0.70 | 0.70 | 1.00 |
+| N = 4, FakeFez | 0.12 | 0.55 | 0.54 | 0.75 |
+| N = 6, noiseless | 0.15 | 0.50 | 0.95 | 1.00 |
+| N = 6, FakeFez | 0.02 | 0.32 | 0.50 | 0.48 |
+| N = 6, records impossible without noise | 1 % | 6 % | 17 % | 32 % |
+
+About 50 (N = 4) and 120 (N = 6) CZ gates per circuit after transpilation.
+The noisy score stays below the noiseless one by a factor of about 0.5 at
+N = 6 and saturates near 0.5 at large `p`, where readout errors on the
+many mid-circuit measurements make a third of the records impossible for
+the noiseless circuit. With 20 circuits per point the noiseless fractions
+have a large sampling error (each circuit is purified or not, whatever its
+records). Running on a chip:
+
+```bash
+uv sync --group hardware
+uv run --group hardware python experiments/effect_mipt/ibm_reference_qubit.py \
+    --n 6 --p 0.15 --circuits 20 --shots 300 --backend ibm_kingston
+```
