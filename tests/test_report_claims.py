@@ -139,7 +139,7 @@ def test_fourier_weight_is_a_purity_and_gives_s2(kind: str, seed: int) -> None:
 
 
 def test_s2_limits_identity_and_rank_one() -> None:
-    """``S_2 = N`` iff ``E_m ~ Id`` (no measurement) and ``S_2 = 0`` for rank one."""
+    """``S_2 = N`` when ``E_m ~ Id`` (no measurement), ``S_2 = 0`` for rank one."""
     no_meas = Record(_circuit("haar", 3, 2, 0.0, 0))
     assert len(no_meas.c0) == 1
     np.testing.assert_allclose(no_meas.s2, 3.0, atol=1e-12)
@@ -187,8 +187,10 @@ def test_subsystem_entropy_of_references_reads_partial_weight(
             np.testing.assert_allclose(s_a, len(region) - np.log2(1 + w_a), atol=1e-9)
 
 
-def test_i3_vanishes_for_maximally_mixed_references() -> None:
-    """Eq. (I3): region sizes cancel, so ``I_3 = 0`` when every ``W_A = 0``."""
+def test_i3_region_sizes_cancel() -> None:
+    """Eq. (I3): the region sizes cancel in ``I_3``, so ``I_3 = 0`` when every
+    ``W_A = 0`` (only the size arithmetic is checked here).
+    """
     a, b, c = 2, 2, 2
     sizes = a + b + c - (a + b) - (b + c) - (a + c) + (a + b + c)
     assert sizes == 0
@@ -379,7 +381,8 @@ def test_k_shot_deviation_from_k1_caveat(kind: str, seed: int) -> None:
     relative amount of at most K / 2^N". What holds exactly is
     ``R^2_K = K R^2_1 (1 - eps)`` with ``0 <= eps <= (K - 1) / (2^N + 1)``:
     the score *per shot* is within ``K / 2^N`` of the ``K = 1`` score, while
-    ``R^2_K / R^2_1`` itself is close to ``K``, not to 1.
+    ``R^2_K / R^2_1`` itself is close to ``K``, not to 1. Normalised by the
+    pure-effect value at the same ``K``, the text holds as written.
     """
     n = 3
     rec = Record(_circuit(kind, n, 3, 0.3, seed))
@@ -392,6 +395,16 @@ def test_k_shot_deviation_from_k1_caveat(kind: str, seed: int) -> None:
         assert -1e-12 <= eps <= (shots - 1) / (rec.d + 1) + 1e-12
         assert eps < shots / 2**n
         assert r2_k / r2_1 > 1.5  # the raw ratio is ~K, not ~1
+
+        # Second reading: normalised by the value of a pure-effect J (projector
+        # of rank d - 1) at the same K, the deviation is at most (K-1)/(d+1).
+        def pure(k: int) -> float:
+            lam_k = 1.0 / (k * rec.sigma2)
+            return (rec.d - 1) / ((1 - 1 / k) + lam_k) / rec.m_strings
+
+        r2_1_max = rec.sigma2 * (rec.d - 1) / rec.m_strings
+        dev = (r2_k / pure(shots)) / (r2_1 / r2_1_max) - 1.0
+        assert -1e-12 <= dev <= (shots - 1) / (rec.d + 1) + 1e-12
 
 
 # ---------------------------------------------------------------------------
@@ -471,7 +484,8 @@ def test_sign_classification_formula_is_large_d_caveat() -> None:
     """``Acc - 1/2 = E sqrt(W) / (pi (d + 1) sqrt(d - 1))`` is the leading
     order in ``1/d`` (Gaussian ``<psi|O|psi>``), not an exact identity: for
     pure records it gives ``1/(pi (d + 1))``, which the exact accuracy exceeds
-    by about 7 % at ``N = 2`` and matches within 2 % at ``N = 4``.
+    by about 6-7 % at ``N = 2`` and agrees within the Monte Carlo error
+    (asserted to 6 %) at ``N = 4``. Checked for pure records only.
     """
     pred = {n: 1.0 / (np.pi * (2**n + 1)) for n in (2, 4)}
     ratio2 = _sign_accuracy_pure_records(2, 200_000, 1) / pred[2]
