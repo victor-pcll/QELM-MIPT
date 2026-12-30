@@ -129,9 +129,11 @@ def main() -> None:
     (a.fig.parent / "summary.json").write_text(json.dumps(summary, indent=1))
     for s in summary:
         print(
-            f"N={s['n']:3d} p={s['p']:.2f} c={s['circuits']:2d} nbits={s['nbits']:7.1f} k={s['k']:5.1f} "
-            f"k'3={s['kprime_uniform']:5.1f} k'={s['kprime_all']:5.1f} bayes1={s['exact_single']:.3f} "
-            f"trained1={s['trained_single']:.3f} fp={s['false_pos']} miss={s['missed']}"
+            f"N={s['n']:3d} p={s['p']:.2f} c={s['circuits']:2d} "
+            f"nbits={s['nbits']:7.1f} k={s['k']:5.1f} "
+            f"k'3={s['kprime_uniform']:5.1f} k'={s['kprime_all']:5.1f} "
+            f"bayes1={s['exact_single']:.3f} trained1={s['trained_single']:.3f} "
+            f"fp={s['false_pos']} miss={s['missed']}"
         )
 
 
