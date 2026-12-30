@@ -266,6 +266,8 @@ def cluster(runs: Path, out: Path) -> dict[str, Any]:
         xscale="log",
         title="(d) temps longs, portes de Haar symétriques",
     )
+    ax[3].set_xticks([2, 8, 32], ["2", "8", "32"])
+    ax[3].minorticks_off()
     for a in ax:
         a.legend(frameon=False, fontsize=7)
     fig.tight_layout()

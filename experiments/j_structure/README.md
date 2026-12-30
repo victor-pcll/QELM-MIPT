@@ -38,11 +38,41 @@ the output) and what it destroys.
    `p_s = 0`, `N = 64`) this holds up to `T = 64 N`; closer to the boundary
    the edges are eventually read, at times that grow quickly with `N`.
 
+4. **Eigenvectors in Haar circuits** (`run_eigen.py`, `analyse_eigen.py`,
+   `N = 6`, partial `N = 8`). The order of the spectrum is an order of
+   locality: the best-read modes have mean Pauli weight 2.6 to 3.6 and 20 to
+   45 % of their weight on two neighbouring sites, the tail is generic
+   (weight 4.4, local share 1 to 2 %). The best-read modes do not commute:
+   the mean commutator measure `κ` of the top 24 modes is 0.23 at `p = 0.04`,
+   0.10 at `p = 0.17`, 0.02 at `p = 0.40`, and 0 for Clifford gates. With
+   symmetric Haar gates the cluster circuit matches the Clifford numbers at
+   the same size (`Tr J`, charge readability), and the edge is never read
+   locally, even at long times when the charges end up read: the record
+   learns the edge only through nonlocal strings.
+
+**Novelty.** `J` restricted to traceless operators is exactly the
+eavesdropper's shadow channel of Ippoliti and Khemani (arXiv:2307.15011),
+whose eigenmodes are the learnable observables, with the `U(1)` selection
+rule. The Fisher information of the record as an MIPT probe is due to Bao,
+Choi and Altman (arXiv:1908.04305, one direction). `0 <= J <= 1` and
+"eigenvectors are the best directions" hold for any POVM (Saini et al.,
+arXiv:2512.15428), `Tr J <= 2^N - 1` is the Gill–Massar bound, the
+circuit-averaged channel is studied by Akhtar, Hu and You
+(arXiv:2308.01653), and the read / hidden / destroyed count is the stabilizer
+formalism (Bravyi–Terhal, Li–Fisher; close to Ha–Huse, arXiv:2609.25201).
+Not found elsewhere: `R²(K)` as a ridge filter on the spectrum of `J`, with
+the Bayes score at `K = 1`; `PR > 2^N - 1` and `κ > 0` as certificates of
+non-commuting readout for a single circuit; the hidden SPT edge carrying
+both charges, charge readability as an order parameter of the trivial
+phase, and the absence of local edge readout with symmetric Haar gates.
+
 ## Experiment overview
 
 | | |
 | --- | --- |
-| Scripts | `run_clifford.py` (`brickwork`, `cluster`, `longtime`), `analyse.py` (figures, `summary.json`) |
+| Scripts | `run_clifford.py` (`brickwork`, `cluster`, `longtime`), `analyse.py` (figures, `summary.json`); `run_eigen.py` (`brickwork`, `cluster`), `clifford_small.py`, `analyse_eigen.py` (`summary_eigen.json`) |
+| Library | `QELM.evaluation.j_eigen` (tests: `tests/test_j_eigen.py`) |
+| Eigenvectors | Haar brickwork `N = 6` (7 values of `p` from 0.04 to 0.40, 12 circuits each, `S = 4096`) and Clifford control (4 circuits per `p`); symmetric Haar cluster `N = 6` (10 points, 16 circuits, `S = 1024`) and `N = 8` (8 circuits per point, partial); Clifford reference `clifford_small.py` (`N = 6, 8`, 400 circuits per point) |
 | Library | `QELM.evaluation.j_structure` (tests: `tests/test_j_structure.py`) |
 | Haar data | single-circuit spectra of #413 (`N = 4, 6, 8`; 64, 32, 16 circuits; `S` = 8192, 16384, 2048 records) and unbiased moments of #407 (`N = 10`, 10 circuits, `S = 128`); periodic brickwork, `T = 4N`, no final readout |
 | Clifford brickwork | periodic, `Z` measurement of each site with probability `p` after every step, `T = 4N`, no final readout; `N` = 16, 32, 64, 128 (300, 160, 64, 16 circuits), 11 values of `p` from 0.04 to 0.30 with nested masks |
@@ -74,6 +104,24 @@ the output) and what it destroys.
    `(P_even, P_odd)` charges carried by the hidden strings of a region.
    `charged_mass` measures the weight of a dense `J` on charged strings (used
    in the non-Clifford test).
+
+6. **Eigenvectors.** For each circuit, `J_S = C C^T / S` from `S` Born
+   records; its top `k` eigenvectors come from the `S x S` Gram matrix
+   (`top_eigenvectors`, tested against dense diagonalization). Each mode `u`
+   is mapped to the operator `O_u = Σ_a u_a P_a` (`eigen_anatomy`): mean
+   Pauli weight, inverse participation ratio, and largest share on a block
+   of 1, 2 or 3 neighbouring sites. The commutator measure
+   `κ(u, v) = ||[O_u, O_v]||² / (4 ||O_u||² ||O_v||²)` is 0 for commuting
+   modes, 1 for two anticommuting strings, about 1/2 for random operators.
+   The core of the spectrum is (nearly) degenerate, so single eigenvectors
+   are not defined there; only quantities averaged over a slice of the
+   spectrum are used, and the IPR is read only in the tail.
+7. **Symmetric Haar cluster** (`SymmetricHaarCircuit`). The protocol of #448
+   with each 3-site gate replaced by a Haar unitary inside each joint
+   eigenspace of the local charges `X_0 X_2` and `X_1`, dense Kraus
+   evolution with Born records. `charges` stores `J_PP` for `P_even`,
+   `P_odd` and their product, `edge_*_diag` the sum of `J_aa` over the 15
+   strings on the first or last two sites.
 
 Run: see the docstrings of `run_clifford.py` and `analyse.py`. The runs (about
 7 MB of JSON) are in the project folder `j-structure/runs/`.
@@ -127,11 +175,30 @@ Run: see the docstrings of `run_clifford.py` and `analyse.py`. The runs (about
   SPT protection holds for long times but is finite-size: in a finite open
   chain, the edges are learned once correlations cross the chain.
 
+- **Eigenvectors in Haar circuits** (`figures/eigen_brickwork.png`,
+  `eigen_cluster_haar.png`). Brickwork `N = 6`: panels (a) to (c) bin the
+  modes by rank `k/(2^N - 1)`. The best-read modes are light (weight 2.6 to
+  3.6, against 4.5 for a random operator) and local (20 to 45 % on the best
+  pair of neighbours); the tail is generic. Panel (d): the top 24 modes are
+  far from commuting in the mixed phase (`κ = 0.23 ± 0.01` at `p = 0.04`)
+  and approach commuting toward the area law (`0.02` at `p = 0.40`); the
+  Clifford control gives `κ <= 0.002`. Symmetric cluster `N = 6`: `Tr J/(2^N
+  - 1)` and `J_PP` match the Clifford reference at the same size within a
+  few percent at every point (SPT 0.39 vs 0.39, volume 0.63 vs 0.63; `J_PP =
+  0.23` vs read probability 0.24 in SPT). The mean `J_aa` on the 15 edge
+  strings is 0.004 to 0.007 in SPT, 0.05 in the volume law and 0.15 in the
+  trivial phase. At `p_u = 0.2, p_s = 0`, `T = 2N, 8N, 32N` give `Tr J/(2^N
+  - 1)` = 0.39, 0.79, 0.995 and `J_PP` = 0.23, 0.77, 0.995, but the local
+  edge readout stays at 0.01: the edge is learned only through nonlocal
+  strings. `κ` is largest in the SPT phase (0.075 to 0.097), then the volume
+  law (0.05), and vanishes in the trivial phase. `N = 8` (partial) shows the
+  same trends.
+
 **Limits.** Haar `N ≤ 10` (exact spectra only up to `N = 6`; `N = 10` from
 10 circuits with `S = 128`). Clifford `N = 128` from 16 circuits. The SPT
 results are for Clifford gates only; the selection rule holds for any
 symmetric circuit (test), but the edge structure beyond Clifford is not
-tested at large `N`. The distances are medians over circuits with `Δ > 0`
+tested at large `N` (symmetric Haar gates only at `N = 6, 8`). The eigenvector study is at `N = 6` (brickwork, cluster) and partial `N = 8` (cluster, 8 circuits per point); the Haar brickwork at `N = 8` did not run. The distances are medians over circuits with `Δ > 0`
 and are noisy at `N = 128`.
 
 ## Figures
@@ -169,3 +236,18 @@ quarter. Dotted lines: phase boundaries of #448.
 
 *`cluster_longtime.png`.* `Δ` (top) and probability that `P_even` is read
 (bottom) against `T/N` at four points of the phase diagram.
+
+![Eigenvectors, brickwork](figures/eigen_brickwork.png)
+
+*`eigen_brickwork.png` (`analyse_eigen.py`).* Haar brickwork, `N = 6`,
+`T = 4N`. Modes binned by rank `k/(2^N - 1)`: (a) mean Pauli weight (dashed:
+random operator), (b) inverse participation ratio over Pauli strings, (c)
+share on the best pair of neighbouring sites. (d) Mean `κ` over pairs of the
+top 24 modes, Haar and Clifford gates, with standard error.
+
+![Eigenvectors, symmetric cluster](figures/eigen_cluster_haar.png)
+
+*`eigen_cluster_haar.png`.* Symmetric Haar cluster circuit. (a)
+`Tr J/(2^N - 1)`, (b) `J_PP` for the two charges, (c) mean `J_aa` over the
+strings on sites 0 and 1, on the cut `p_u = 0.1`, `T = 2N`. (d) Long times
+at `p_u = 0.2`, `p_s = 0`.
