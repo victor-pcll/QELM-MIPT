@@ -71,6 +71,25 @@ def exact_part(
     return eff, w, j, info
 
 
+def record_entropies(eff: jr.Effects, mode: str) -> dict[str, float]:
+    """Shannon and collision (Renyi-2) entropies of the record, in bits.
+
+    With Born samples, ``E_m[p(m)]`` and ``E_m[-log2 p(m)]`` are averages of
+    the exact probabilities of the sampled records.
+    """
+    p = eff.prob
+    if mode == "enumeration":
+        q = p / p.sum()
+        return {
+            "entropy": float(-q @ np.log2(q)),
+            "collision": float(-np.log2(q @ q)),
+        }
+    return {
+        "entropy": float(-np.mean(np.log2(p))),
+        "collision": float(-np.log2(np.mean(p))),
+    }
+
+
 def one_circuit(n: int, gate: str, p: float, seed: int, args: argparse.Namespace):
     rng = np.random.default_rng([seed, int(round(1000 * p)), n, gate == "clifford"])
     depth = 4 * n
@@ -96,6 +115,7 @@ def one_circuit(n: int, gate: str, p: float, seed: int, args: argparse.Namespace
         "trace": float(np.trace(j_true)),
         "eig": w_true[:100].tolist(),
         "rank": jr.support_rank(w_true),
+        **record_entropies(eff, info["mode"]),
         "effective_rank": jr.effective_rank(w_true),
         "runs": [],
     }
