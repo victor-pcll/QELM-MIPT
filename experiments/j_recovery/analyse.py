@@ -8,7 +8,10 @@ each ``N``:
   per-mode cost ``S_1/2(lambda_k)`` (Haar) or learned rank (Clifford);
 - ``readout_N<N>.png``: one-hot, projected and oracle readouts against the
   Bayes bound, and the share of the one-hot error outside the support of J;
-- ``summary_N<N>.json``: the medians plotted and the fitted exponents.
+- ``summary_N<N>.json``: the medians plotted and the fitted exponents;
+- ``cost_vs_entropy.png`` and ``cost.json``: for every circuit, the number of
+  training states ``S_90`` at which ``Tr J``, the modes of ``J`` and the
+  readouts reach 90 %, against ``2^{H_2}`` of the record.
 
 Example::
 
@@ -59,7 +62,7 @@ def style(ax: plt.Axes) -> None:
 
 def load(runs: Path, n: int) -> dict[str, dict[float, list[dict]]]:
     out: dict[str, dict[float, list[dict]]] = defaultdict(lambda: defaultdict(list))
-    for f in sorted(runs.glob(f"*_N{n}_p*_s*.json")):
+    for f in sorted(runs.rglob(f"*_N{n}_p*_s*.json")):
         r = json.loads(f.read_text())
         if r["trace"] < 1e-6:  # no measurement: J = 0
             continue
@@ -114,7 +117,6 @@ def fig_recovery(data: dict, n: int, out: Path, summary: dict) -> None:
         ps = sorted(data[g])
         summary[g] = {}
         ax0, ax1, ax2 = axes[row]
-        pts = []
         for i, p in enumerate(ps):
             rs = data[g][p]
             c = BLUES[i % len(BLUES)]
@@ -143,7 +145,10 @@ def fig_recovery(data: dict, n: int, out: Path, summary: dict) -> None:
                     slope = np.polyfit(np.log(a[:, 0]), np.log(a[:, 1]), 1)[0]
                     summary[g][str(p)]["alpha_half"] = float(-slope)
                     summary[g][str(p)]["modes_fitted"] = int(a.shape[0])
-                    pts.append(a)
+                    if p <= 0.12:  # below, few modes are censored at S_max
+                        xx = np.logspace(np.log10(a[:, 0].min()), 0, 10)
+                        ic = np.mean(np.log(a[:, 1]) - slope * np.log(a[:, 0]))
+                        ax2.plot(xx, np.exp(ic) * xx**slope, color=c, lw=1.2, ls="--")
             else:
                 rk, rlo, rhi = med(
                     rs,
@@ -160,7 +165,8 @@ def fig_recovery(data: dict, n: int, out: Path, summary: dict) -> None:
         ax1.set_ylabel("J-weighted mode recovery")
         ax0.set_title(f"{g.capitalize()}, N = {n}: eigenvectors", loc="left", color=INK)
         ax1.set_title("share of Tr J in recovered modes", loc="left", color=INK)
-        ax0.legend(frameon=False, fontsize=8, ncol=2)
+        if row == 0:
+            ax0.legend(frameon=False, fontsize=8, ncol=2)
         style(ax2)
         if g == "haar":
             ax2.set_xscale("log")
@@ -168,25 +174,26 @@ def fig_recovery(data: dict, n: int, out: Path, summary: dict) -> None:
             ax2.set_xlabel("exact eigenvalue λ_k")
             ax2.set_ylabel("S at which mode k is half recovered")
             ax2.set_title("per-mode cost (pair estimator)", loc="left", color=INK)
-            if pts:
-                a = np.concatenate(pts)
-                sl, ic = np.polyfit(np.log(a[:, 0]), np.log(a[:, 1]), 1)
-                xx = np.logspace(np.log10(a[:, 0].min()), np.log10(a[:, 0].max()), 20)
-                ax2.plot(xx, np.exp(ic) * xx**sl, color=INK, lw=1.2, ls="--")
-                ax2.text(
-                    0.97,
-                    0.95,
-                    f"S ∝ λ^{sl:.2f} (all p)",
-                    transform=ax2.transAxes,
-                    ha="right",
-                    va="top",
-                    color=INK,
-                )
-                summary[g]["alpha_half_all"] = float(-sl)
+            txt = [
+                f"p = {p}: α = {summary[g][str(p)]['alpha_half']:.2f}"
+                for p in ps
+                if "alpha_half" in summary[g][str(p)] and p <= 0.12
+            ]
+            ax2.text(
+                0.03,
+                0.03,
+                "S₁/₂ ∝ λ^-α\n" + "\n".join(txt),
+                transform=ax2.transAxes,
+                ha="left",
+                va="bottom",
+                color=INK,
+                fontsize=8,
+            )
         else:
             ax2.axhline(1, color=INK2, lw=1, ls="--")
             ax2.set_xlabel("training states S (one shot each)")
             ax2.set_ylabel("learned rank / exact rank")
+            ax2.set_yscale("log", base=2)
             ax2.set_title(
                 "rank read from learned eigenvalues > 1/2", loc="left", color=INK
             )
@@ -206,6 +213,13 @@ def fig_readout(
         figsize=(3.6 * (len(cols) + 1), 3.6 * len(gates)),
         squeeze=False,
     )
+    for g in gates:
+        for p, rs in data[g].items():
+            for key in ("onehot", "projected", "oracle"):
+                m, _, _ = med(
+                    rs, lambda r, u, k=key: 1 - u["readout"][k] / u["readout"]["bound"]
+                )
+                summary[g][str(p)][f"r2_{key}"] = m.tolist()
     for row, g in enumerate(gates):
         for j, p in enumerate(cols):
             ax = axes[row, j]
@@ -225,7 +239,6 @@ def fig_readout(
                     label=LABEL[key] if (row, j) == (0, 0) else None,
                 )
                 ax.fill_between(S, lo, hi, color=SERIES[key], alpha=0.15, lw=0)
-                summary[g][str(p)][f"r2_{key}"] = m.tolist()
             kk, _, _ = med(rs, lambda r, u: u["readout"]["projected_k"])
             summary[g][str(p)]["projected_k"] = kk.tolist()
             ax.axhline(1, color=INK2, lw=1, ls="--")
@@ -266,6 +279,116 @@ def fig_readout(
     plt.close(fig)
 
 
+COST_METRICS = {
+    "trace": (
+        "Tr J within 10 %",
+        lambda r, u: 1 - abs(u["recovery"]["trace"] / r["trace"] - 1),
+    ),
+    "modes": ("90 % of Tr J in recovered modes", weighted_recovery),
+    "projected": (
+        "projected readout at 90 % of the bound",
+        lambda r, u: 1 - u["readout"]["projected"] / u["readout"]["bound"],
+    ),
+    "onehot": (
+        "one-hot readout at 90 % of the bound",
+        lambda r, u: 1 - u["readout"]["onehot"] / u["readout"]["bound"],
+    ),
+}
+
+
+def first_crossing(s: np.ndarray, v: np.ndarray, level: float) -> float | None:
+    """First ``S`` (log-interpolated) from which ``v`` stays above ``level``."""
+    ok = v >= level
+    if not ok[-1]:
+        return None
+    i = int(np.flatnonzero(~ok)[-1] + 1) if (~ok).any() else 0
+    if i == 0:
+        return float(s[0])
+    ls = np.log2(s)
+    t = (level - v[i - 1]) / max(v[i] - v[i - 1], 1e-12)
+    return float(2 ** (ls[i - 1] + t * (ls[i] - ls[i - 1])))
+
+
+def cost_table(runs: Path, level: float = 0.9) -> list[dict]:
+    """``S_90`` of each metric for every circuit, with its record entropies."""
+    rows = []
+    for f in sorted(runs.rglob("*_N*_p*_s*.json")):
+        r = json.loads(f.read_text())
+        if r["trace"] < 1e-6 or "collision" not in r:
+            continue
+        s = sizes([r])
+        row = {
+            k: r[k] for k in ("n", "gate", "p", "seed", "collision", "entropy", "trace")
+        }
+        row["s_max"] = int(s[-1])
+        for key, (_, fn) in COST_METRICS.items():
+            v = np.array([fn(r, u) for u in r["runs"]])
+            row[key] = first_crossing(s, v, level)
+        rows.append(row)
+    return rows
+
+
+def fig_cost(rows: list[dict], out: Path) -> dict:
+    """``S_90`` against ``2^{H_2}`` of the record, Haar and Clifford."""
+    keys = ["trace", "modes", "projected", "onehot"]
+    fig, axes = plt.subplots(1, len(keys), figsize=(4.0 * len(keys), 3.8), sharey=True)
+    fits: dict = {}
+    marks = {4: "o", 6: "s"}
+    for ax, key in zip(axes, keys):
+        for g, col in (("haar", SERIES["onehot"]), ("clifford", SERIES["projected"])):
+            for n, mk in marks.items():
+                sel = [r for r in rows if r["gate"] == g and r["n"] == n]
+                if not sel:
+                    continue
+                hit = [r for r in sel if r[key] is not None]
+                miss = [r for r in sel if r[key] is None]
+                ax.scatter(
+                    [2 ** r["collision"] for r in hit],
+                    [r[key] for r in hit],
+                    s=22,
+                    marker=mk,
+                    color=col,
+                    alpha=0.75,
+                    lw=0,
+                    label=f"{g.capitalize()} N = {n}",
+                )
+                ax.scatter(
+                    [2 ** r["collision"] for r in miss],
+                    [r["s_max"] for r in miss],
+                    s=22,
+                    marker=mk,
+                    facecolors="none",
+                    edgecolors=col,
+                    alpha=0.75,
+                    lw=1,
+                )
+            hit = [r for r in rows if r["gate"] == g and r[key] is not None]
+            if len(hit) >= 5:
+                x = np.log2([2 ** r["collision"] for r in hit])
+                y = np.log2([r[key] for r in hit])
+                b, a = np.polyfit(x, y, 1)
+                fits.setdefault(key, {})[g] = {
+                    "slope": float(b),
+                    "intercept_log2": float(a),
+                    "circuits": len(hit),
+                    "censored": sum(
+                        1 for r in rows if r["gate"] == g and r[key] is None
+                    ),
+                }
+        style(ax)
+        ax.set_yscale("log", base=2)
+        lim = [1, 2**24]
+        ax.plot(lim, lim, color=INK2, lw=1, ls=":")
+        ax.set_xlabel("2^H₂ of the record (collision entropy)")
+        ax.set_title(COST_METRICS[key][0], loc="left", color=INK, fontsize=9)
+    axes[0].set_ylabel("training states S₉₀ (open: not reached)")
+    axes[0].legend(frameon=False, fontsize=7, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(out / "cost_vs_entropy.png", dpi=200)
+    plt.close(fig)
+    return fits
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs", type=Path, required=True)
@@ -282,6 +405,12 @@ def main() -> None:
         fig_recovery(data, n, args.out, summary)
         fig_readout(data, n, args.out, summary, args.show_p)
         (args.out / f"summary_N{n}.json").write_text(json.dumps(summary, indent=1))
+    rows = cost_table(args.runs)
+    if rows:
+        fits = fig_cost(rows, args.out)
+        (args.out / "cost.json").write_text(
+            json.dumps({"fits": fits, "circuits": rows}, indent=1)
+        )
 
 
 if __name__ == "__main__":

@@ -150,3 +150,26 @@ def test_k_grid() -> None:
     ks = jr.k_grid(256)
     assert ks[0] == 1 and ks[-1] == 256
     assert np.all(np.diff(ks) > 0)
+
+
+def test_readout_without_any_stored_group() -> None:
+    """All records distinct and absent from the evaluation: nothing is learned."""
+    rng = np.random.default_rng(10)
+    psi = bb.sample_inputs(4, 8, rng)
+    tr = jr.train_stats(psi, np.arange(8))
+    assert tr.keys.size == 0
+    eye = np.eye(256)
+    x_e = np.zeros((2, 256))
+    x_e[:, 1] = 0.5
+    ro = jr.readout_errors(
+        tr,
+        eye,
+        eye,
+        np.ones(256),
+        jr.state_coords(psi[:3]),
+        np.array([20, 21, 22]),
+        x_e,
+        np.array([30, 31]),
+        np.array([0.5, 0.5]),
+    )
+    assert np.isclose(ro.onehot, ro.bound)

@@ -430,6 +430,8 @@ def _coef(tr: Training, idx: np.ndarray, basis: np.ndarray) -> np.ndarray:
 
 
 def _count(tr: Training, idx: np.ndarray) -> np.ndarray:
+    if tr.count.size == 0:
+        return np.zeros(idx.size)
     return np.where(idx >= 0, tr.count[np.maximum(idx, 0)], 0).astype(float)
 
 
